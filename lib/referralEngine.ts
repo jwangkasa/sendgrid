@@ -229,14 +229,14 @@ export async function checkRateLimit(bucketKey: string, max: number): Promise<bo
   if (!row) {
     await execute(
       'INSERT INTO "HATCH"."REFERRAL_RATE_LIMITS" ("ID", "BUCKET_KEY", "HIT_COUNT", "WINDOW_START") VALUES (?, ?, 1, ?)',
-      [uuidv4(), bucketKey, new Date()]
+      [uuidv4(), bucketKey, new Date().toISOString()]
     );
     return true;
   }
   if (new Date(row.WINDOW_START) < windowStart) {
     await execute(
       'UPDATE "HATCH"."REFERRAL_RATE_LIMITS" SET "HIT_COUNT" = 1, "WINDOW_START" = ? WHERE "BUCKET_KEY" = ?',
-      [new Date(), bucketKey]
+      [new Date().toISOString(), bucketKey]
     );
     return true;
   }
@@ -439,7 +439,7 @@ export async function onboardReferrer(input: OnboardInput): Promise<OnboardResul
     if (membershipExists.length === 0) {
       await exec(
         'INSERT INTO "HATCH"."REFERRER_PROGRAMS" ("ID", "REFERRER_ID", "PROGRAM_ID", "PARTNER_TYPE_ID", "AGREEMENT_VERSION", "CONSENT_AT", "STATUS") VALUES (?, ?, ?, ?, ?, ?, \'active\')',
-        [uuidv4(), refId, input.programId, input.partnerTypeId, input.termsVersion ?? 1, new Date()]
+        [uuidv4(), refId, input.programId, input.partnerTypeId, input.termsVersion ?? 1, new Date().toISOString()]
       );
     }
 
@@ -589,7 +589,7 @@ export async function submitReferral(input: SignupInput): Promise<SignupResult> 
       const dupId = uuidv4();
       await exec(
         'INSERT INTO "HATCH"."REFERRALS" ("ID", "PROGRAM_ID", "REFERRER_ID", "LINK_ID", "RULE_ID", "TARGET_TYPE_ID", "ORG_ID", "PERSON_EMAIL", "FULL_NAME", "COMPANY", "PHONE", "CUSTOM_DATA", "STATUS", "ACTIVE_FLAG", "REASON", "TOUCH_ID", "CONSENT_AT", "DUPLICATE_OF") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'duplicate\', NULL, \'DUPLICATE_ACTIVE_CLAIM\', ?, ?, ?)',
-        [dupId, link.PROGRAM_ID, link.REFERRER_ID, link.LINK_ID, rule.ID, targetTypeId, orgId, contactEmail, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.customData ? JSON.stringify(input.customData) : null, input.touchId ?? null, new Date(), duplicateOf]
+        [dupId, link.PROGRAM_ID, link.REFERRER_ID, link.LINK_ID, rule.ID, targetTypeId, orgId, contactEmail, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.customData ? JSON.stringify(input.customData) : null, input.touchId ?? null, now.toISOString(), duplicateOf]
       );
       await exec('INSERT INTO "HATCH"."REFERRAL_EVENTS" ("ID", "REFERRAL_ID", "FROM_STATUS", "TO_STATUS", "ACTOR", "NOTE") VALUES (?, ?, NULL, \'duplicate\', \'system\', ?)', [uuidv4(), dupId, `Duplicate of ${duplicateOf}`]);
       // Referee still becomes a referrer (they may refer others)
@@ -613,7 +613,7 @@ export async function submitReferral(input: SignupInput): Promise<SignupResult> 
 
     await exec(
       'INSERT INTO "HATCH"."REFERRALS" ("ID", "PROGRAM_ID", "REFERRER_ID", "LINK_ID", "RULE_ID", "TARGET_TYPE_ID", "ORG_ID", "PERSON_EMAIL", "FULL_NAME", "COMPANY", "PHONE", "CUSTOM_DATA", "STATUS", "ACTIVE_FLAG", "REASON", "PROTECTED_UNTIL", "TOUCH_ID", "CONSENT_AT", "REWARD_TYPE", "REWARD_AMOUNT", "CURRENCY", "RESTRICTION_NOTE") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)',
-      [referralId, link.PROGRAM_ID, link.REFERRER_ID, link.LINK_ID, rule.ID, targetTypeId, orgId, contactEmail, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.customData ? JSON.stringify(input.customData) : null, status, activeFlag, protectedUntil, input.touchId ?? null, new Date(), rewardType, rule.REWARD_AMOUNT, rule.CURRENCY, rule.RESTRICTION_NOTE]
+      [referralId, link.PROGRAM_ID, link.REFERRER_ID, link.LINK_ID, rule.ID, targetTypeId, orgId, contactEmail, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.customData ? JSON.stringify(input.customData) : null, status, activeFlag, protectedUntil.toISOString(), input.touchId ?? null, now.toISOString(), rewardType, rule.REWARD_AMOUNT, rule.CURRENCY, rule.RESTRICTION_NOTE]
     );
     await exec('INSERT INTO "HATCH"."REFERRAL_EVENTS" ("ID", "REFERRAL_ID", "FROM_STATUS", "TO_STATUS", "ACTOR", "NOTE") VALUES (?, ?, NULL, ?, \'system\', ?)', [uuidv4(), referralId, status, status === 'under_review' ? 'Possible duplicate organisation — awaiting review' : 'Clean submission']);
 
@@ -705,14 +705,14 @@ export async function transitionReferral(
     const fromStatus = String(ref.STATUS);
     let toStatus = fromStatus;
     let reasonCol: string | null = null;
-    let protectedUntil: Date | null = null;
+    let protectedUntil: string | null = null;
     let ledgerId: string | null = null;
 
     if (action === 'accept') {
       if (!['under_review', 'submitted'].includes(fromStatus)) throw new ReferralError('Only under-review or submitted referrals can be accepted', 409);
       toStatus = 'accepted';
       const days = Number(await programDaysFor(exec, String(ref.PROGRAM_ID)));
-      protectedUntil = new Date(Date.now() + days * 86400000);
+      protectedUntil = new Date(Date.now() + days * 86400000).toISOString();
     } else if (action === 'reject') {
       if (fromStatus === 'paid' || fromStatus === 'rejected') throw new ReferralError('This referral cannot be rejected', 409);
       toStatus = 'rejected';
@@ -753,7 +753,7 @@ export async function transitionReferral(
       const lines = (await exec('SELECT "ID" FROM "HATCH"."COMMISSION_LEDGER" WHERE "REFERRAL_ID" = ? AND "STATUS" = \'approved\'', [id])) as { ID: string }[];
       if (lines.length === 0) throw new ReferralError('Commission must be approved before payment', 409);
       ledgerId = lines[0].ID;
-      await exec('UPDATE "HATCH"."COMMISSION_LEDGER" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date(), ledgerId]);
+      await exec('UPDATE "HATCH"."COMMISSION_LEDGER" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date().toISOString(), ledgerId]);
       toStatus = 'paid';
     } else if (action === 'dispute') {
       if (!['accepted', 'converted', 'commission_pending'].includes(fromStatus)) throw new ReferralError('This referral cannot be disputed', 409);
@@ -765,7 +765,7 @@ export async function transitionReferral(
         reasonCol = reason;
       } else {
         const days = Number(await programDaysFor(exec, String(ref.PROGRAM_ID)));
-        protectedUntil = new Date(Date.now() + days * 86400000);
+        protectedUntil = new Date(Date.now() + days * 86400000).toISOString();
       }
     } else if (action === 'extend') {
       if (fromStatus !== 'accepted') throw new ReferralError('Only accepted referrals can be extended', 409);
@@ -773,7 +773,7 @@ export async function transitionReferral(
       if (Number(alreadyExtended[0]?.CNT ?? 0) > 0) throw new ReferralError('Protection was already extended once', 409);
       const extensionDays = Number(await programExtensionDaysFor(exec, String(ref.PROGRAM_ID)));
       const base = ref.PROTECTED_UNTIL ? new Date(String(ref.PROTECTED_UNTIL)) : new Date();
-      protectedUntil = new Date(Math.max(base.getTime(), Date.now() + extensionDays * 86400000));
+      protectedUntil = new Date(Math.max(base.getTime(), Date.now() + extensionDays * 86400000)).toISOString();
       toStatus = 'accepted';
     }
 
@@ -830,7 +830,7 @@ export async function setReferrerBlock(
   if (block && !reason?.trim()) throw new ReferralError('A block reason is required', 400);
   await execute(
     'UPDATE "HATCH"."REFERRERS" SET "STATUS" = ?, "BLOCK_REASON" = ?, "BLOCK_EXPIRES_AT" = ? WHERE "ID" = ?',
-    [block ? 'blocked' : 'active', block ? reason : null, block ? (expiresAt ? new Date(expiresAt) : null) : null, referrerId]
+    [block ? 'blocked' : 'active', block ? reason : null, block ? (expiresAt ? new Date(expiresAt).toISOString() : null) : null, referrerId]
   );
 }
 
@@ -1094,9 +1094,9 @@ export async function payoutTransition(batchId: string, action: 'approve' | 'pay
       if (batch.STATUS !== 'approved') throw new ReferralError('Batch must be approved before payment', 409);
       const lines = (await exec('SELECT "LEDGER_ID" FROM "HATCH"."PAYOUT_LINES" WHERE "PAYOUT_ID" = ?', [batchId])) as { LEDGER_ID: string }[];
       for (const l of lines) {
-        await exec('UPDATE "HATCH"."COMMISSION_LEDGER" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date(), l.LEDGER_ID]);
+        await exec('UPDATE "HATCH"."COMMISSION_LEDGER" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date().toISOString(), l.LEDGER_ID]);
       }
-      await exec('UPDATE "HATCH"."PAYOUTS" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date(), batchId]);
+      await exec('UPDATE "HATCH"."PAYOUTS" SET "STATUS" = \'paid\', "PAID_AT" = ? WHERE "ID" = ?', [new Date().toISOString(), batchId]);
       await exec(`UPDATE "HATCH"."REFERRALS" SET "STATUS" = 'paid', "ACTIVE_FLAG" = NULL WHERE "ID" IN (SELECT r."ID" FROM "HATCH"."REFERRALS" r JOIN "HATCH"."COMMISSION_LEDGER" c ON c."REFERRAL_ID" = r."ID" WHERE c."STATUS" = 'paid' AND r."STATUS" = 'commission_pending')`, []);
     }
 

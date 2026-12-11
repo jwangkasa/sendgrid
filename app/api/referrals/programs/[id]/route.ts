@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
 
   if (body.name !== undefined) push('NAME', body.name.trim());
   if (body.status !== undefined) push('STATUS', body.status);
-  if (body.expiresAt !== undefined) push('EXPIRES_AT', body.expiresAt ? new Date(body.expiresAt) : null);
+  if (body.expiresAt !== undefined) push('EXPIRES_AT', body.expiresAt ? new Date(body.expiresAt).toISOString() : null);
   if (body.protectionDays !== undefined) push('PROTECTION_DAYS', body.protectionDays);
   if (body.attributionDays !== undefined) push('ATTRIBUTION_DAYS', body.attributionDays);
   if (body.extensionDays !== undefined) push('EXTENSION_DAYS', body.extensionDays);

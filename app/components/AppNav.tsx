@@ -136,27 +136,52 @@ export function AppNav({ active, userEmail, onSignOut, onTemplateBuilder, rightS
         <div className="pointer-events-none absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-sky-200/40 blur-3xl" />
 
         {/* Header: logo + expand/collapse */}
-        <div className={`relative shrink-0 flex items-center gap-2.5 h-16 border-b border-white/60 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
-          <Logo size="sm" className="w-9 h-9 shrink-0" />
-          {!collapsed && (
-            <span className="text-sm font-bold text-gray-900 truncate">Bulk Email Engine</span>
+        <div className="relative shrink-0 h-16 border-b border-white/60">
+          {collapsed ? (
+            <>
+              {/* Collapsed: logo always centered, controls tucked on the right edge */}
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Logo size="sm" className="w-9 h-9" />
+              </div>
+              <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+                <button
+                  onClick={toggle}
+                  title="Expand menu"
+                  className="hidden md:flex items-center justify-center w-6 h-6 rounded-md text-gray-300 hover:text-brand-600 hover:bg-white/70 transition-colors"
+                >
+                  <PanelLeftOpenIcon className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setMobileOpen(false)}
+                  title="Close menu"
+                  className="md:hidden flex items-center justify-center w-6 h-6 rounded-md text-gray-300 hover:text-gray-700 hover:bg-white/70"
+                >
+                  <XIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-2.5 px-4 h-full">
+              <Logo size="sm" className="w-9 h-9 shrink-0" />
+              <span className="text-sm font-bold text-gray-900 truncate">Bulk Email Engine</span>
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  onClick={toggle}
+                  title="Collapse menu"
+                  className="hidden md:flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-brand-600 hover:bg-white/70 transition-colors"
+                >
+                  <PanelLeftCloseIcon className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setMobileOpen(false)}
+                  title="Close menu"
+                  className="md:hidden flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-white/70"
+                >
+                  <XIcon className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           )}
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              onClick={toggle}
-              title={collapsed ? 'Expand menu' : 'Collapse menu'}
-              className="hidden md:flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-brand-600 hover:bg-white/70 transition-colors"
-            >
-              {collapsed ? <PanelLeftOpenIcon className="w-4 h-4" /> : <PanelLeftCloseIcon className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={() => setMobileOpen(false)}
-              title="Close menu"
-              className="md:hidden flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-white/70"
-            >
-              <XIcon className="w-4 h-4" />
-            </button>
-          </div>
         </div>
 
         {/* Nav items */}

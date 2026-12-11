@@ -70,7 +70,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const id = uuidv4();
     await execute(
       'INSERT INTO "HATCH"."REFERRAL_PROGRAMS" ("ID", "NAME", "SLUG", "MODE", "STATUS", "STARTS_AT", "EXPIRES_AT", "PROTECTION_DAYS", "ATTRIBUTION_DAYS", "EXTENSION_DAYS", "MATCH_SCOPE", "FORM_SCHEMA", "HERO_TITLE", "TAGLINE", "IMAGE_URL", "ACCENT_COLOR", "TERMS_TEXT", "TERMS_VERSION") VALUES (?, ?, ?, \'link\', \'active\', NULL, ?, ?, ?, ?, \'exact\', ?, ?, ?, ?, ?, ?, 1)',
-      [id, body.name.trim(), slug, body.expiresAt ? new Date(body.expiresAt) : null, body.protectionDays, body.attributionDays, body.extensionDays, body.formSchema ? JSON.stringify(body.formSchema) : null, body.heroTitle || null, body.tagline || null, body.imageUrl || null, body.accentColor || null, body.termsText || null]
+      [id, body.name.trim(), slug, body.expiresAt ? new Date(body.expiresAt).toISOString() : null, body.protectionDays, body.attributionDays, body.extensionDays, body.formSchema ? JSON.stringify(body.formSchema) : null, body.heroTitle || null, body.tagline || null, body.imageUrl || null, body.accentColor || null, body.termsText || null]
     );
     return NextResponse.json({ ok: true, id });
   } catch (err) {

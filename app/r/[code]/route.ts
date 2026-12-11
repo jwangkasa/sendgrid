@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
 
     await execute(
       'INSERT INTO "HATCH"."REFERRAL_TOUCHES" ("ID", "LINK_ID", "TS", "IP_HASH", "UA", "LANDING_URL", "COOKIE_ID") VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [touchId, link.LINK_ID, new Date(), hashIp(ip), req.headers.get('user-agent')?.slice(0, 500) ?? null, '/r/' + code, touchId]
+      [touchId, link.LINK_ID, new Date().toISOString(), hashIp(ip), req.headers.get('user-agent')?.slice(0, 500) ?? null, '/r/' + code, touchId]
     );
 
     const res = NextResponse.redirect(

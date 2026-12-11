@@ -359,7 +359,7 @@ export function ProgramsPanel({ token }: { token: string }) {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-gray-400">{dirty > 0 ? `${dirty > 0 ? 'Unsaved changes' : ''}` : 'All changes saved'}</span>
-                  <Button onClick={saveMatrix} disabled={busy}><SaveIcon className="w-3.5 h-3.5" /> Save matrix</Button>
+                  <Button onClick={saveMatrix} disabled={busy}><SaveIcon className="w-3.5 h-3.5" /> Save</Button>
                 </div>
               </div>
             )}
