@@ -178,7 +178,7 @@ export function StepTemplateComposer({
           <div>
             <h2 className="text-base font-semibold text-gray-900">Email Template</h2>
             <p className="text-sm text-gray-500 mt-0.5">
-              Compose your message. Insert tokens from the panel on the right — they'll be
+              Compose your message. Insert tokens from the panel on the right — they&apos;ll be
               substituted per recipient at dispatch time.
             </p>
           </div>
@@ -325,7 +325,7 @@ export function StepTemplateComposer({
               <div>
                 <p className="text-xs font-medium text-amber-700">Unrecognised tokens detected</p>
                 <p className="text-xs text-amber-600 mt-0.5">
-                  These tokens won't be substituted at dispatch:{' '}
+                  These tokens won&apos;t be substituted at dispatch:{' '}
                   <span className="font-mono">{unknownTokens.join(', ')}</span>
                 </p>
               </div>

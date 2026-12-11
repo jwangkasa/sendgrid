@@ -124,7 +124,7 @@ async function processEvent(event: SendGridWebhookEvent): Promise<void> {
   if (!action.isTerminal) {
     const { rows } = await query<{ DELIVERY_STATUS: string }>(
       `SELECT "DELIVERY_STATUS"
-         FROM RECIPIENT_LOGS
+         FROM "HATCH"."RECIPIENT_LOGS"
         WHERE "EMAIL_ADDRESS" = ? AND "BATCH_ID" = ?`,
       [email, batchId]
     );
@@ -174,7 +174,7 @@ async function processEvent(event: SendGridWebhookEvent): Promise<void> {
   params.push(email, batchId, eventTs);
 
   const sql = `
-    UPDATE RECIPIENT_LOGS
+    UPDATE "HATCH"."RECIPIENT_LOGS"
        SET ${setClauses.join(', ')}
      WHERE "EMAIL_ADDRESS" = ?
        AND "BATCH_ID"      = ?

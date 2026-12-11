@@ -158,7 +158,7 @@ export default function CampaignPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-shell min-h-screen bg-gray-50 flex flex-col">
       {/* Top bar */}
       <AppNav
         active="campaign"

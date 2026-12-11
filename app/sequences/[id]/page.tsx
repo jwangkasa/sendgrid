@@ -160,7 +160,7 @@ export default function SequenceEditorPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'Inter,Arial,sans-serif', background: '#f8fafc' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', fontFamily: 'Inter,Arial,sans-serif', background: '#f8fafc', paddingLeft: 'var(--sidebar-w, 248px)' }}>
       <AppNav
         active="sequences"
         userEmail={userEmail}

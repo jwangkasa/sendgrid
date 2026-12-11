@@ -21,12 +21,14 @@ next-env.d.ts
 # OS artifacts
 .DS_Store
 Thumbs.db
+._*
 
 # Editor
 .idea/
 .vscode/
 *.swp
 *.swo
+.claude/settings.local.json
 
 # Logs
 npm-debug.log*

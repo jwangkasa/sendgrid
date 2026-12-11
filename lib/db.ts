@@ -197,19 +197,22 @@ export async function execute(
 }
 
 export async function transaction<T>(
-  fn: (exec: (sql: string, params?: unknown[]) => Promise<void>) => Promise<T>
+  fn: (exec: (sql: string, params?: unknown[]) => Promise<unknown>) => Promise<T>
 ): Promise<T> {
   return withConnection(async (client) => {
     client.setAutoCommit(false);
 
-    const exec = (sql: string, params: unknown[] = []): Promise<void> =>
+    // exec resolves with the raw `rows` payload for SELECT statements
+    // (object array, keys = column/alias names) or the statement result
+    // for DML — so read-modify-write flows can stay atomic.
+    const exec = (sql: string, params: unknown[] = []): Promise<unknown> =>
       new Promise((resolve, reject) => {
         client.prepare(sql, (prepErr, stmt) => {
           if (prepErr) return reject(prepErr);
-          stmt.exec(params, (execErr) => {
+          stmt.exec(params, (execErr, rows) => {
             stmt.drop();
             if (execErr) return reject(execErr);
-            resolve();
+            resolve(rows);
           });
         });
       });

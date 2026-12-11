@@ -109,7 +109,7 @@ async function evaluateCondition(
 
   const placeholders = (value as string[]).map(() => '?').join(', ');
   const rows = await query<{ CNT: number }>(
-    `SELECT COUNT(*) AS CNT FROM RECIPIENT_LOGS
+    `SELECT COUNT(*) AS CNT FROM "HATCH"."RECIPIENT_LOGS"
       WHERE "EMAIL_ADDRESS" = ? AND "BATCH_ID" = ? AND "${field as string}" IN (${placeholders})`,
     [email, lastBatchId, ...(value as string[])],
   );
@@ -186,12 +186,13 @@ export async function advanceEnrollment(
     }
 
     if (currentNode.type === 'wait') {
-      const { amount = 1, unit = 'days', date } = currentNode.data as { amount?: number; unit?: 'minutes' | 'hours' | 'days'; date?: string | null; days?: number };
+      const { amount, unit = 'days', date } = currentNode.data as { amount?: number; unit?: 'minutes' | 'hours' | 'days'; date?: string | null; days?: number };
       const legacyDays = (currentNode.data as { days?: number }).days;
+      const resolvedAmount = amount ?? legacyDays ?? 1;
       // date-only strings (YYYY-MM-DD) parse as midnight UTC — append end-of-day
       // so the enrollment fires on the correct calendar day in any timezone
       const dateTs = date ? new Date(date.length === 10 ? `${date}T23:59:00Z` : date) : null;
-      nextRunAt = dateTs ?? addDuration(now, amount ?? legacyDays ?? 1, unit);
+      nextRunAt = dateTs ?? addDuration(now, resolvedAmount, unit);
       currentNode = nextNode(flow, currentNode.id) ?? undefined!;
       break;
     }

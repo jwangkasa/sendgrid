@@ -165,7 +165,7 @@ export default function SequencesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col" style={{ fontFamily: 'Inter,Arial,sans-serif' }}>
+    <div className="app-shell app-shell--topbar min-h-screen bg-gray-50 flex flex-col" style={{ fontFamily: 'Inter,Arial,sans-serif' }}>
       <AppNav
         active="sequences"
         userEmail={userEmail}

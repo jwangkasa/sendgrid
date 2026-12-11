@@ -657,7 +657,7 @@ export function Toolbar({
             <div style={{ marginTop: 20, padding: '12px 14px', borderRadius: 8, background: '#f0f9ff', border: '1px solid #bae6fd' }}>
               <p style={{ margin: 0, fontSize: 11, color: '#0369a1', lineHeight: 1.6 }}>
                 Scripts are injected into the <code style={{ fontFamily: 'monospace', background: '#e0f2fe', padding: '1px 4px', borderRadius: 3 }}>&lt;head&gt;</code> of the exported HTML.
-                Only enabled scripts are included. Use "Copy HTML" or "Apply to Template" to get the final output.
+                Only enabled scripts are included. Use &ldquo;Copy HTML&rdquo; or &ldquo;Apply to Template&rdquo; to get the final output.
               </p>
             </div>
           </div>

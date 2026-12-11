@@ -330,7 +330,7 @@ function DashboardContent() {
     : null;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-shell app-shell--topbar min-h-screen bg-gray-50 flex flex-col">
       {/* Top bar */}
       <AppNav
         active="dashboard"

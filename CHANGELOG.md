@@ -4,6 +4,47 @@ All notable changes to this project, in reverse chronological order.
 
 ---
 
+## 2026-07-18
+
+### fix: restore correct for-loop in runSequence after botched edit (`sequenceEngine.ts`)
+- A prior edit accidentally collapsed the `for (const e of enrollments.rows)` loop body into an orphaned block
+- Restored the full loop with proper `advanceEnrollment` call, error handling, and `STATUS = 'error'` fallback
+
+### fix: resolve legacy `days` field shadowed by destructure default in wait node
+- `const { amount = 1, ... }` gave `amount` a default of `1`, so `amount ?? legacyDays` always resolved to `1` even when only `days` was set
+- Changed to `const { amount, unit = 'days', date }` (no default on `amount`) and introduced `resolvedAmount = amount ?? legacyDays ?? 1`
+- Old flows that stored `{ days: N }` now correctly wait N days instead of 1
+
+### fix: audit route — remove incorrect fan-out JOIN on SEQUENCE_ENROLLMENTS
+- `GET /api/sequences/[id]/audit` was joining `SEQUENCE_ENROLLMENTS` on `SEQUENCE_ID` (one-to-many) and then `RECIPIENT_LOGS`, multiplying rows and causing a 500
+- `SEQUENCE_AUDIT_LOGS` already has `OPENS` and `CLICKS` columns populated at insert time by `sequenceEngine.ts`
+- Replaced the multi-table aggregation query with a direct `SELECT ... FROM SEQUENCE_AUDIT_LOGS WHERE SEQUENCE_ID = ?`
+
+### feat: add Vitest unit test suite for wait node (`__tests__/sequenceEngine.wait.test.ts`)
+- 14 tests covering all wait variants: 3-min / 2-hr / 1-day durations, legacy `days` field, specific date, null date fallback
+- Full 4-run lifecycle: email1 → wait parks at next node → wait expires → email2 → end → completed
+- Validates `CURRENT_NODE`, `NEXT_RUN_AT` value and format, no re-send of prior emails, `skipped` on missing enrollment
+- Mocks `@/lib/db` and `@/lib/sendgrid` — no real connections needed; runs in ~250ms
+
+### feat: add live integration test script (`scripts/integration-test-wait.ts`)
+- Inserts a real test sequence and enrollment into HANA, runs `advanceEnrollment` through all 4 steps, rewinds `NEXT_RUN_AT` to simulate elapsed time, then cleans up
+- 13 assertions: `STATUS`, `CURRENT_NODE`, `NEXT_RUN_AT` accuracy (±1s), and enrollment completion
+- No real emails sent (template-less email nodes are no-ops in the engine)
+- Run with `npm run test:integration`
+
+### chore: install vitest, dotenv, tsx as dev dependencies
+- `vitest@4.1.10`, `dotenv@17.x`, `tsx@4.x` added to `devDependencies`
+- Added `"test": "vitest run"`, `"test:watch": "vitest"`, `"test:integration": "tsx scripts/integration-test-wait.ts"` to `package.json` scripts
+- `vitest.config.ts` added with `@/*` path alias matching `tsconfig.json`
+
+### investigated: HANA timestamp format and cron frequency
+- Confirmed `hdb` driver requires ISO string format for TIMESTAMP params (e.g. `toISOString()`) — `Date` objects throw `Wrong input for TIMESTAMP type`
+- Confirmed HANA Cloud `CURRENT_TIMESTAMP` returns UTC, matching Node `toISOString()` output — comparison `NEXT_RUN_AT <= CURRENT_TIMESTAMP` is correct
+- Root cause of second email not firing: `vercel.json` cron is `0 8 * * *` (once daily, 8am UTC = 4pm SGT) — a 3-minute wait is never picked up until the next day's run
+- Recommendation: use an external scheduler (e.g. cron-job.org, free) to call `/api/cron/sequences` every minute, or upgrade to Vercel Pro for sub-daily crons
+
+---
+
 ## 2026-07-12
 
 ### feat: consistent AppNav header across all pages (`aea6c32`)

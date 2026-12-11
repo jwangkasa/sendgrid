@@ -155,7 +155,7 @@ export default function VendorsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="app-shell min-h-screen bg-gray-50 flex flex-col">
       <AppNav
         active="vendors"
         userEmail={user?.email}

@@ -39,12 +39,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
+      // Public referral routes run their own auth (referrer portal) — the
+      // staff allowlist must not sign those users out. /referrals (admin)
+      // still enforces the allowlist.
+      const path = typeof window !== 'undefined' ? window.location.pathname : '';
+      const isReferralRoute =
+        path.startsWith('/referrer') || path.startsWith('/refer/') || path.startsWith('/r/');
+
       if (firebaseUser) {
         const token = await firebaseUser.getIdToken(true);
         const email = firebaseUser.email?.toLowerCase();
-        const allowed = email
-          ? (await getDoc(doc(firebaseDb, 'allowedUsers', email))).exists()
-          : false;
+        const allowed = isReferralRoute
+          ? true
+          : email
+            ? (await getDoc(doc(firebaseDb, 'allowedUsers', email))).exists()
+            : false;
 
         if (!allowed) {
           await firebaseSignOut(firebaseAuth);

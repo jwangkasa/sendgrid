@@ -25,7 +25,8 @@ import { NodePalette } from './NodePalette';
 import { NodeConfigPanel } from './NodeConfigPanel';
 import type { SequenceNode, SequenceFlow } from '@/lib/types';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any -- react-flow node types
+   are heterogeneous; this is the standard pattern for registering custom nodes. */
 const nodeTypes: NodeTypes = {
   start:       StartNode as any,
   email:       EmailNode as any,
@@ -41,6 +42,7 @@ const nodeTypes: NodeTypes = {
   unsubscribe: UnsubscribeNode as any,
   sms:         SmsNode as any,
 };
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export interface FlowCanvasHandle {
   undo: () => void;

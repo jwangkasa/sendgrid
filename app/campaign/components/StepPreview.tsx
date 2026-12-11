@@ -338,7 +338,7 @@ export function StepPreview({
         <div>
           <h3 className="text-sm font-semibold text-gray-900">Send Test Copy</h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            Deliver a live test using the currently previewed recipient's data to any email address.
+            Deliver a live test using the currently previewed recipient&apos;s data to any email address.
           </p>
         </div>
 

@@ -1,0 +1,242 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { apiGet, apiSend, ProgramAdmin, ReferrerAdmin, TypeRow } from './api';
+import { Button, Field, Modal, StatusBadge, inputCls } from './ui';
+import { Link2Icon, ShieldOffIcon, ShieldIcon } from 'lucide-react';
+
+interface ReferrersResponse { referrers: ReferrerAdmin[] }
+interface TypesResponse { partnerTypes: TypeRow[]; targetTypes: TypeRow[]; rewardTypes: TypeRow[] }
+interface ProgramsResponse { programs: ProgramAdmin[] }
+
+export function ReferrersPanel({ token }: { token: string }) {
+  const [referrers, setReferrers] = useState<ReferrerAdmin[]>([]);
+  const [programs, setPrograms] = useState<ProgramAdmin[]>([]);
+  const [partnerTypes, setPartnerTypes] = useState<TypeRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [blockTarget, setBlockTarget] = useState<ReferrerAdmin | null>(null);
+  const [regenerateTarget, setRegenerateTarget] = useState<{ id: string; name: string } | null>(null);
+  // add-form
+  const [fName, setFName] = useState('');
+  const [fEmail, setFEmail] = useState('');
+  const [fCompany, setFCompany] = useState('');
+  const [fProgram, setFProgram] = useState('');
+  const [fPartnerType, setFParterType] = useState('');
+  // block-form
+  const [blockReason, setBlockReason] = useState('');
+  const [blockExpiry, setBlockExpiry] = useState('');
+  const [regCodeProgram, setRegCodeProgram] = useState('');
+  const [newCode, setNewCode] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const [r, t, p] = await Promise.all([
+        apiGet<ReferrersResponse>('/api/referrals/referrers', token),
+        apiGet<TypesResponse>('/api/referrals/types', token),
+        apiGet<ProgramsResponse>('/api/referrals/programs', token),
+      ]);
+      setReferrers(r.referrers);
+      setPartnerTypes(t.partnerTypes);
+      setPrograms(p.programs);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load');
+    } finally {
+      setBusy(false);
+    }
+  }, [token]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const post = async (url: string, body: unknown) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiSend<{ ok: boolean; code?: string }>(url, token, 'POST', body);
+      return res;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const patch = async (url: string, body: unknown) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiSend<{ ok: boolean; code?: string }>(url, token, 'PATCH', body);
+      return res;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addReferrer = async () => {
+    if (!fName.trim() || !fEmail.trim() || !fProgram || !fPartnerType) return;
+    const res = await post('/api/referrals/referrers', {
+      fullName: fName.trim(), email: fEmail.trim(), company: fCompany.trim() || undefined,
+      programId: fProgram, partnerTypeId: fPartnerType,
+    });
+    if (res) { setAddOpen(false); setFName(''); setFEmail(''); setFCompany(''); setFParterType(''); setFProgram(''); await load(); }
+  };
+
+  const doBlock = async () => {
+    if (!blockTarget) return;
+    const res = await patch(`/api/referrals/referrers/${blockTarget.ID}`, {
+      action: blockTarget.STATUS === 'blocked' ? 'unblock' : 'block',
+      reason: blockReason || undefined,
+      expiresAt: blockExpiry || null,
+    });
+    if (res) { setBlockTarget(null); setBlockReason(''); setBlockExpiry(''); await load(); }
+  };
+
+  const doRegenerate = async () => {
+    if (!regenerateTarget || !regCodeProgram) return;
+    const res = await apiSend<{ ok: boolean; code?: string }>(`/api/referrals/referrers/${regenerateTarget.id}`, token, 'PATCH', {
+      action: 'regenerate', programId: regCodeProgram,
+    }).catch((e) => { setError(e.message); return null; });
+    if (res?.ok) { setNewCode(res.code ?? ''); await load(); }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {error && <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
+
+      <div className="flex justify-end">
+        <Button onClick={() => setAddOpen(true)}>+ Add referrer</Button>
+      </div>
+
+      <div className="panel overflow-hidden">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase tracking-wider text-[10px]">
+              <th className="px-3 py-2.5 font-semibold">Referrer</th>
+              <th className="px-3 py-2.5 font-semibold">Contact</th>
+              <th className="px-3 py-2.5 font-semibold">Source</th>
+              <th className="px-3 py-2.5 font-semibold">Status</th>
+              <th className="px-3 py-2.5 font-semibold">Programs</th>
+              <th className="px-3 py-2.5 font-semibold">Refs</th>
+              <th className="px-3 py-2.5 font-semibold">Joined</th>
+              <th className="px-3 py-2.5 font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {busy && referrers.length === 0 ? (
+              <tr><td colSpan={8} className="px-3 py-8 text-center text-gray-400">Loading…</td></tr>
+            ) : referrers.length === 0 ? (
+              <tr><td colSpan={8} className="px-3 py-8 text-center text-gray-400">No referrers yet.</td></tr>
+            ) : (
+              referrers.map((r) => (
+                <tr key={r.ID} className="border-b border-gray-100 hover:bg-gray-50/60">
+                  <td className="px-3 py-2.5">
+                    <div className="font-semibold text-gray-900">{r.FULL_NAME}</div>
+                    {r.COMPANY && <div className="text-gray-500">{r.COMPANY}</div>}
+                  </td>
+                  <td className="px-3 py-2.5 text-gray-600">{r.EMAIL}{r.PHONE ? <div className="text-gray-400">{r.PHONE}</div> : null}</td>
+                  <td className="px-3 py-2.5 capitalize text-gray-500">{r.SOURCE}</td>
+                  <td className="px-3 py-2.5">
+                    <StatusBadge status={r.STATUS} />
+                    {r.BLOCK_REASON && <div className="text-[10px] text-red-500 mt-0.5">{r.BLOCK_REASON}</div>}
+                    {r.BLOCK_EXPIRES_AT && <div className="text-[10px] text-gray-400">until {new Date(r.BLOCK_EXPIRES_AT).toLocaleDateString()}</div>}
+                  </td>
+                  <td className="px-3 py-2.5 text-gray-700">{r.PROGRAMS}</td>
+                  <td className="px-3 py-2.5 text-gray-700">{r.REFERRALS}</td>
+                  <td className="px-3 py-2.5 text-gray-500">{new Date(r.CREATED_AT).toLocaleDateString()}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex gap-1.5 flex-wrap">
+                      <Button small variant={r.STATUS === 'blocked' ? 'secondary' : 'danger'} onClick={() => { setBlockTarget(r); setBlockReason(''); setBlockExpiry(''); }}>
+                        {r.STATUS === 'blocked' ? <><ShieldIcon className="w-3 h-3" /> Unblock</> : <><ShieldOffIcon className="w-3 h-3" /> Block</>}
+                      </Button>
+                      <Button small variant="ghost" onClick={() => { setRegenerateTarget({ id: r.ID, name: r.FULL_NAME }); setRegCodeProgram(''); setNewCode(null); }}>
+                        <Link2Icon className="w-3 h-3" /> New code
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Add referrer */}
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add referrer (internal)">
+        <div className="flex flex-col gap-3">
+          <Field label="Full name"><input value={fName} onChange={(e) => setFName(e.target.value)} className={inputCls} /></Field>
+          <Field label="Email"><input type="email" value={fEmail} onChange={(e) => setFEmail(e.target.value)} className={inputCls} /></Field>
+          <Field label="Company (optional)"><input value={fCompany} onChange={(e) => setFCompany(e.target.value)} className={inputCls} /></Field>
+          <Field label="Program">
+            <select value={fProgram} onChange={(e) => setFProgram(e.target.value)} className={inputCls}>
+              <option value="">Select…</option>
+              {programs.filter((p) => p.STATUS === 'active').map((p) => <option key={p.ID} value={p.ID}>{p.NAME}</option>)}
+            </select>
+          </Field>
+          <Field label="Partner type">
+            <select value={fPartnerType} onChange={(e) => setFParterType(e.target.value)} className={inputCls}>
+              <option value="">Select…</option>
+              {partnerTypes.filter((t) => t.ACTIVE === 1).map((t) => <option key={t.ID} value={t.ID}>{t.NAME}</option>)}
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2 mt-1">
+            <Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button onClick={addReferrer} disabled={!fName.trim() || !fEmail.trim() || !fProgram || !fPartnerType}>Create</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Block / unblock */}
+      <Modal open={blockTarget !== null} onClose={() => setBlockTarget(null)} title={blockTarget?.STATUS === 'blocked' ? 'Unblock referrer' : `Block — ${blockTarget?.FULL_NAME ?? ''}`}>
+        {blockTarget?.STATUS !== 'blocked' && (
+          <div className="flex flex-col gap-3">
+            <Field label="Reason (required)">
+              <input value={blockReason} onChange={(e) => setBlockReason(e.target.value)} className={inputCls} placeholder="e.g. fraud suspected, spamming…" />
+            </Field>
+            <Field label="Block until (optional)">
+              <input type="datetime-local" value={blockExpiry} onChange={(e) => setBlockExpiry(e.target.value)} className={inputCls} />
+            </Field>
+          </div>
+        )}
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="secondary" onClick={() => setBlockTarget(null)}>Cancel</Button>
+          <Button variant="danger" disabled={blockTarget?.STATUS !== 'blocked' && !blockReason.trim()} onClick={doBlock}>
+            {blockTarget?.STATUS === 'blocked' ? 'Unblock' : 'Block'}
+          </Button>
+        </div>
+      </Modal>
+
+      {/* Regenerate code */}
+      <Modal open={regenerateTarget !== null} onClose={() => { setRegenerateTarget(null); setNewCode(null); }} title={`New link code — ${regenerateTarget?.name ?? ''}`}>
+        {newCode ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-gray-600">New share code:</p>
+            <div className="px-3 py-2 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 font-mono font-bold text-center">{newCode}</div>
+            <p className="text-[11px] text-gray-400">Share URL: <span className="font-mono">{window.location.origin}/r/{newCode}</span></p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <Field label="Program">
+              <select value={regCodeProgram} onChange={(e) => setRegCodeProgram(e.target.value)} className={inputCls}>
+                <option value="">Select…</option>
+                {programs.filter((p) => p.STATUS === 'active').map((p) => <option key={p.ID} value={p.ID}>{p.NAME}</option>)}
+              </select>
+            </Field>
+            <p className="text-[11px] text-gray-400">Only possible if the current link has no referrals yet.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setRegenerateTarget(null)}>Cancel</Button>
+              <Button onClick={doRegenerate} disabled={!regCodeProgram}>Generate</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

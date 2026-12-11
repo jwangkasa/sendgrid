@@ -88,3 +88,22 @@
     @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
   }
 }
+
+/* ── App shell (fixed liquid-glass sidebar) ──────────────────
+   AppNav publishes --sidebar-w / --topbar-h on :root; pages add
+   .app-shell (+ .app-shell--topbar when they use the top action bar)
+   so their content clears the fixed sidebar and action bar.      */
+:root {
+  --sidebar-w: 248px;
+  --topbar-h: 0px;
+}
+
+.app-shell {
+  min-height: 100vh;
+  padding-left: var(--sidebar-w, 248px);
+  transition: padding-left 0.3s ease;
+}
+
+.app-shell--topbar {
+  padding-top: var(--topbar-h, 60px);
+}
