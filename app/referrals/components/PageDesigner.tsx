@@ -9,7 +9,7 @@ import {
   TypeIcon, ImageIcon, MousePointerClickIcon, MinusIcon, SquareDashedIcon,
   MoveUpIcon, MoveDownIcon, Trash2Icon, SaveIcon, BoldIcon, ItalicIcon,
   UnderlineIcon, ListIcon, Link2Icon, AlignLeftIcon, AlignCenterIcon,
-  AlignRightIcon, Heading2Icon, Eraser, Maximize2Icon, Minimize2Icon, CopyIcon, GlobeIcon, TextCursorInputIcon,
+  AlignRightIcon, Heading2Icon, Eraser, Maximize2Icon, Minimize2Icon, CopyIcon, GlobeIcon, TextCursorInputIcon, Wand2Icon,
 } from 'lucide-react';
 
 interface PageDesignerProps {
@@ -17,6 +17,7 @@ interface PageDesignerProps {
   programId: string;
   programSlug: string;
   appBase?: string | null;
+  branding?: { imageUrl?: string | null; heroTitle?: string | null; tagline?: string | null };
   initial: PageDesign | null;
   onSaved?: () => void;
 }
@@ -41,7 +42,7 @@ const PALETTE: { type: DesignBlock['type']; label: string; icon: React.ReactNode
   { type: 'field',   label: 'Form Field', icon: <TextCursorInputIcon className="w-3.5 h-3.5" /> },
 ];
 
-export function PageDesigner({ token, programId, programSlug, appBase, initial, onSaved }: PageDesignerProps) {
+export function PageDesigner({ token, programId, programSlug, appBase, branding, initial, onSaved }: PageDesignerProps) {
   const [design, setDesign] = useState<PageDesign>(() => initial && initial.blocks?.length ? initial : { blocks: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -121,6 +122,19 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
     }).catch(() => {});
   };
 
+  /** One-click starter: bring the program's current hero (logo/title/tagline)
+   *  into the canvas as editable blocks so the live page matches the design. */
+  const loadBranding = () => {
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const blocks: DesignBlock[] = [];
+    const logoUrl = branding?.imageUrl || 'https://hatchevent.com/wp-content/uploads/2026/03/ChatGPT-Image-Mar-31-2026-10_50_02-AM.png';
+    blocks.push({ id: newBlockId(), type: 'image', url: logoUrl, alt: '' });
+    if (branding?.heroTitle) blocks.push({ id: newBlockId(), type: 'text', content: `<h2>${esc(branding.heroTitle)}</h2>` });
+    if (branding?.tagline) blocks.push({ id: newBlockId(), type: 'text', content: `<p>${esc(branding.tagline)}</p>` });
+    setDesign((d) => ({ blocks: [...d.blocks, ...blocks] }));
+    setSelectedId(null);
+  };
+
   // ── Block renderer ─────────────────────────────────────────────────────────
 
   const renderBlockContent = (b: DesignBlock) => {
@@ -198,6 +212,9 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <Button small variant="secondary" onClick={loadBranding} title="Add the current logo, title and tagline as editable blocks">
+            <Wand2Icon className="w-3.5 h-3.5" /> Load branding
+          </Button>
           <Button small variant="secondary" onClick={() => setMobile((m) => !m)}>
             {mobile ? <AlignLeftIcon className="w-3 h-3" /> : <AlignRightIcon className="w-3 h-3" />}
             {mobile ? 'Mobile' : 'Desktop'}

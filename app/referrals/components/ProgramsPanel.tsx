@@ -316,6 +316,11 @@ export function ProgramsPanel({ token }: { token: string }) {
                 programId={selectedId}
                 programSlug={programs.find((p) => p.ID === selectedId)?.SLUG ?? ''}
                 appBase={appBase}
+                branding={{
+                  imageUrl: programs.find((p) => p.ID === selectedId)?.IMAGE_URL ?? null,
+                  heroTitle: programs.find((p) => p.ID === selectedId)?.HERO_TITLE ?? null,
+                  tagline: programs.find((p) => p.ID === selectedId)?.TAGLINE ?? null,
+                }}
                 initial={design}
                 onSaved={() => void load()}
               />
