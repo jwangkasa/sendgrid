@@ -104,7 +104,8 @@ export default function ReferLandingPage() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const linkUrl = `${window.location.origin}/r/${code}`;
+  const appBase = process.env.NEXT_PUBLIC_APP_URL ?? '';
+  const linkUrl = `${appBase}/r/${code}`;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
