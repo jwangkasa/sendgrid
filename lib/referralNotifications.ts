@@ -11,6 +11,7 @@ interface EmailPayload {
   subject: string;
   html: string;
   text?: string;
+  attachments?: { content: string; filename: string; type: string; disposition: string }[];
 }
 
 function getConfig(): { apiKey: string; fromEmail: string; fromName: string } {
@@ -23,20 +24,24 @@ function getConfig(): { apiKey: string; fromEmail: string; fromName: string } {
 
 async function send(payload: EmailPayload): Promise<void> {
   const { apiKey, fromEmail, fromName } = getConfig();
+  const message: Record<string, unknown> = {
+    personalizations: [{ to: [{ email: payload.to }], subject: payload.subject }],
+    from: { email: fromEmail, name: fromName },
+    content: [
+      { type: 'text/plain', value: payload.text ?? payload.html.replace(/<[^>]+>/g, ' ') },
+      { type: 'text/html', value: payload.html },
+    ],
+  };
+  if (payload.attachments?.length) {
+    message.attachments = payload.attachments;
+  }
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({
-      personalizations: [{ to: [{ email: payload.to }], subject: payload.subject }],
-      from: { email: fromEmail, name: fromName },
-      content: [
-        { type: 'text/plain', value: payload.text ?? payload.html.replace(/<[^>]+>/g, ' ') },
-        { type: 'text/html', value: payload.html },
-      ],
-    }),
+    body: JSON.stringify(message),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -65,6 +70,43 @@ export async function notifySignupReceipt(to: string, programName: string): Prom
     });
   } catch (err) {
     console.error('[referral-notify] signup receipt failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Welcome email to a new referrer with their code, share link and QR attachment. */
+export async function notifyReferrerInvite(
+  to: string,
+  name: string,
+  programName: string,
+  code: string,
+  url: string
+): Promise<void> {
+  try {
+    let attachment: { content: string; filename: string; type: string; disposition: string } | undefined;
+    try {
+      const QRCode = (await import('qrcode')).default;
+      const buf = await QRCode.toBuffer(url, { width: 320, margin: 1 });
+      attachment = { content: buf.toString('base64'), filename: `${code}-qr.png`, type: 'image/png', disposition: 'attachment' };
+    } catch (qrErr) {
+      console.error('[referral-notify] QR attach failed:', qrErr instanceof Error ? qrErr.message : qrErr);
+    }
+
+    const app = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+    await send({
+      to,
+      subject: `Your ${programName} referral link is ready 🎉`,
+      html: LAYOUT(`
+        <p>Hi ${name},</p>
+        <p>Welcome to the <strong>${programName}</strong>! Your unique referral code:</p>
+        <p style="font-size:24px;font-weight:800;letter-spacing:4px;text-align:center;color:#0284c7;">${code}</p>
+        <p style="text-align:center;"><a href="${url}" style="color:#0284c7;">${url}</a></p>
+        <p>Share the link (or the attached QR code) with the people you want to refer — every successful referral earns you a reward.</p>
+        <p>Track your referrals and earnings in your <a href="${app}/referrer/login">referrer dashboard</a>.</p>
+      `),
+      attachments: attachment ? [attachment] : undefined,
+    });
+  } catch (err) {
+    console.error('[referral-notify] invite failed:', err instanceof Error ? err.message : err);
   }
 }
 

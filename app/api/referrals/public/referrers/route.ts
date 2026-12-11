@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { onboardReferrer, ReferralError } from '@/lib/referralEngine';
 import { verifyNotBot } from '@/lib/referralAntiBot';
+import { query } from '@/lib/db';
+import { notifyReferrerInvite } from '@/lib/referralNotifications';
 
 const OnboardSchema = z.object({
   fullName: z.string().min(1).max(200),
@@ -49,6 +51,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       consent: body.consent,
       source: 'public',
     });
+    try {
+      const prog = (await query<{ NAME: string }>('SELECT "NAME" FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [body.programId])).rows[0];
+      void notifyReferrerInvite(
+        body.email.trim().toLowerCase(),
+        body.fullName.trim(),
+        prog?.NAME ?? 'HatchEvent referral program',
+        result.code,
+        result.linkUrl
+      );
+    } catch { /* non-fatal */ }
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof ReferralError) {

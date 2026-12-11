@@ -33,7 +33,7 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function Button({
-  children, onClick, variant = 'primary', disabled, small, type = 'button',
+  children, onClick, variant = 'primary', disabled, small, type = 'button', title,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
@@ -41,16 +41,19 @@ export function Button({
   disabled?: boolean;
   small?: boolean;
   type?: 'button' | 'submit';
+  title?: string;
 }) {
-  const base = small ? 'px-2.5 py-1 text-[11px] rounded-md' : 'px-3.5 py-2 text-xs rounded-lg';
+  const base = small
+    ? 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-[11px] rounded-lg'
+    : 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs rounded-lg';
   const styles: Record<string, string> = {
-    primary:   'bg-brand-600 hover:bg-brand-500 text-white font-medium shadow-sm disabled:opacity-50',
-    secondary: 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium disabled:opacity-50',
-    danger:    'bg-red-600 hover:bg-red-500 text-white font-medium disabled:opacity-50',
-    ghost:     'text-gray-500 hover:text-gray-800 hover:bg-gray-100 font-medium disabled:opacity-50',
+    primary:   'bg-brand-600 hover:bg-brand-500 text-white font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed',
+    secondary: 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-gray-400 font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed',
+    danger:    'bg-red-600 hover:bg-red-500 text-white font-medium shadow-sm disabled:opacity-50 disabled:cursor-not-allowed',
+    ghost:     'text-gray-500 hover:text-gray-800 hover:bg-gray-100 font-medium disabled:opacity-50 disabled:cursor-not-allowed',
   };
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={`${base} ${styles[variant]} transition-colors disabled:cursor-not-allowed`}>
+    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`${base} ${styles[variant]} transition-colors`}>
       {children}
     </button>
   );

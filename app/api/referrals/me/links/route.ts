@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { requireReferrerAuth, ReferrerIdentity } from '@/lib/referralAuth';
 import { AuthError } from '@/lib/auth-middleware';
 import { onboardReferrer, ReferralError } from '@/lib/referralEngine';
+import { query } from '@/lib/db';
+import { notifyReferrerInvite } from '@/lib/referralNotifications';
 
 // GET /api/referrals/me/links — covered by /api/referrals/me (links included).
 // POST /api/referrals/me/links — join another program (per-program partner type).
@@ -32,6 +34,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       consent: body.consent,
       source: 'public',
     });
+    try {
+      const prog = (await query<{ NAME: string }>('SELECT "NAME" FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [body.programId])).rows[0];
+      void notifyReferrerInvite(ident.email, ident.fullName, prog?.NAME ?? 'another program', result.code, result.linkUrl);
+    } catch { /* non-fatal */ }
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof ReferralError) {

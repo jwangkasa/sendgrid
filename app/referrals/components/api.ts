@@ -65,6 +65,14 @@ export interface TypeRow {
   DESCRIPTION?: string | null;
 }
 
+export interface ReferrerLink {
+  id: string;
+  code: string;
+  programId: string;
+  programName: string;
+  url: string;
+}
+
 export interface ReferrerAdmin {
   ID: string;
   EMAIL: string;
@@ -78,6 +86,7 @@ export interface ReferrerAdmin {
   CREATED_AT: string;
   PROGRAMS: number;
   REFERRALS: number;
+  links?: ReferrerLink[];
 }
 
 export interface PayoutLineFlat {

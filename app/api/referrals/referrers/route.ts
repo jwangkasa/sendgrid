@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuth, AuthError } from '@/lib/auth-middleware';
 import { query } from '@/lib/db';
-import { onboardReferrer, ReferralError } from '@/lib/referralEngine';
+import { onboardReferrer, ReferralError, linkUrl } from '@/lib/referralEngine';
+import { notifyReferrerInvite } from '@/lib/referralNotifications';
 
 const AddReferrerSchema = z.object({
   fullName: z.string().min(1).max(200),
@@ -31,7 +32,27 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
        ORDER BY r."CREATED_AT" DESC
        LIMIT 500`
     );
-    return NextResponse.json({ referrers: res.rows });
+    const linksRes = await query<Record<string, unknown>>(
+      `SELECT l."REFERRER_ID", l."ID", l."CODE", l."PROGRAM_ID", l."CREATED_AT", p."NAME" AS PROGRAM_NAME
+       FROM "HATCH"."REFERRAL_LINKS" l
+       JOIN "HATCH"."REFERRAL_PROGRAMS" p ON p."ID" = l."PROGRAM_ID"
+       ORDER BY l."CREATED_AT" DESC`
+    );
+    const linksByReferrer = new Map<string, { id: string; code: string; programId: string; programName: string; url: string }[]>();
+    for (const l of linksRes.rows) {
+      const key = String(l.REFERRER_ID);
+      if (!linksByReferrer.has(key)) linksByReferrer.set(key, []);
+      linksByReferrer.get(key)!.push({
+        id: String(l.ID),
+        code: String(l.CODE),
+        programId: String(l.PROGRAM_ID),
+        programName: String(l.PROGRAM_NAME),
+        url: linkUrl(String(l.CODE)),
+      });
+    }
+    return NextResponse.json({
+      referrers: res.rows.map((r) => ({ ...r, links: linksByReferrer.get(String(r.ID)) ?? [] })),
+    });
   } catch (err) {
     console.error('[GET /api/referrals/referrers]', err);
     return NextResponse.json({ message: 'Database error' }, { status: 500 });
@@ -65,6 +86,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       consent: true,
       source: 'internal',
     });
+    // Welcome email with link + QR to the new referrer (non-blocking)
+    try {
+      const prog = (await query<{ NAME: string }>('SELECT "NAME" FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [body.programId])).rows[0];
+      void notifyReferrerInvite(
+        body.email.trim().toLowerCase(),
+        body.fullName.trim(),
+        prog?.NAME ?? 'HatchEvent property program',
+        result.code,
+        result.linkUrl
+      );
+    } catch { /* non-fatal */ }
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     if (err instanceof ReferralError) {
