@@ -52,6 +52,8 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
 
   // Server-provided base wins (runtime-current); build-inlined env is the fallback
   const appBaseUrl = appBase ?? process.env.NEXT_PUBLIC_APP_URL ?? '';
+  // Local dev shows localhost — the "Live at" hint is only meaningful on a real domain.
+  const isLocalBase = /^(http:\/\/localhost|http:\/\/127\.0\.0\.1)/.test(appBaseUrl);
   const livePattern = appBaseUrl && programSlug ? `${appBaseUrl}/refer/${programSlug}/` : appBaseUrl;
 
   const selected = design.blocks.find((b) => b.id === selectedId) ?? null;
@@ -161,8 +163,8 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
     <div className={fullscreen ? 'fixed inset-0 z-50 bg-gray-100 overflow-y-auto p-4 flex flex-col gap-3' : 'flex flex-col gap-3'}>
       {error && <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
 
-      {/* Live URL — the design lives at this pattern on the public domain */}
-      {appBaseUrl && programSlug && (
+      {/* Live URL — only shown when the deployment has a real public domain */}
+      {appBaseUrl && programSlug && !isLocalBase && (
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-green-50 border border-green-200 text-xs text-green-800 flex-wrap">
           <GlobeIcon className="w-3.5 h-3.5 shrink-0" />
           <span className="font-medium">Live at:</span>
