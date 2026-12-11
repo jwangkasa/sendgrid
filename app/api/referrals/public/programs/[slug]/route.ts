@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProgramBySlug, programLive, partnerTypesForProgram } from '@/lib/referralEngine';
 import { parseDesign } from '@/lib/referralDesign';
 
-const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } };
+const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' } };
 
 type Ctx = { params: Promise<{ slug: string }> };
 

@@ -4,7 +4,9 @@ import { parseDesign } from '@/lib/referralDesign';
 
 // Prevent every visitor from paying the cold HANA connection cost; the
 // landing payload only changes when the program/admin edits branding.
-const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } };
+// Short CDN cache: beats cold-HANA latency on repeat visits while keeping a
+// freshly saved design visible within ~1 minute.
+const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } };
 
 type Ctx = { params: Promise<{ code: string }> };
 

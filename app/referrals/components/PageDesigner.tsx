@@ -223,7 +223,7 @@ export function PageDesigner({ token, programId, programSlug, appBase, branding,
             {fullscreen ? <Minimize2Icon className="w-3.5 h-3.5" /> : <Maximize2Icon className="w-3.5 h-3.5" />}
             {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           </Button>
-          <Button small onClick={save} disabled={saving}>
+          <Button small onClick={save} disabled={saving} title="Save design — publishes the page to the live referral URLs">
             <SaveIcon className="w-3.5 h-3.5" /> {saving ? 'Saving…' : savedFlash ? 'Saved ✓' : 'Save design'}
           </Button>
         </div>
@@ -235,7 +235,10 @@ export function PageDesigner({ token, programId, programSlug, appBase, branding,
           <div className={`bg-white rounded-lg shadow-sm border border-gray-200 transition-all ${mobile ? 'w-[320px]' : 'w-full max-w-xl'}`}>
             {design.blocks.length === 0 ? (
               <div className="p-10 text-center">
-                <p className="text-sm text-gray-400">Design your landing page — add text, images, a button to the registration form, and more.</p>
+                <p className="text-sm text-gray-400">Design your landing page — add text, images, a button to the registration form, and more. Click <strong>Save design</strong> to publish it to the live referral URLs.</p>
+                <button onClick={loadBranding} className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-700 transition-colors">
+                  <Wand2Icon className="w-3.5 h-3.5" /> Load current branding
+                </button>
               </div>
             ) : (
               design.blocks.map((b, i) => (
