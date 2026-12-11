@@ -416,46 +416,65 @@ export async function onboardReferrer(input: OnboardInput): Promise<OnboardResul
   }
 
   const email = normalizeEmail(input.email);
-  const code = await generateUniqueCode();
 
-  const referrerId = await transaction<string>(async (exec) => {
-    const existing = (await exec(
-      'SELECT "ID" FROM "HATCH"."REFERRERS" WHERE LOWER("EMAIL") = LOWER(?)',
-      [email]
-    )) as { ID: string }[];
+  // Code uniqueness is guaranteed three ways: crypto-random 32^8 space, a
+  // pre-insert check, and the DB UNIQUE("CODE") constraint on REFERRAL_LINKS.
+  // The retry loop turns the only remaining race (two requests picking the
+  // same code in the same instant) into an automatic re-roll instead of a 500.
+  const attempt = async (): Promise<OnboardResult> => {
+    const code = await generateUniqueCode();
 
-    let refId: string;
-    if (existing.length > 0) {
-      refId = (existing[0] as { ID: string }).ID;
-    } else {
-      refId = uuidv4();
+    const referrerId = await transaction<string>(async (exec) => {
+      const existing = (await exec(
+        'SELECT "ID" FROM "HATCH"."REFERRERS" WHERE LOWER("EMAIL") = LOWER(?)',
+        [email]
+      )) as { ID: string }[];
+
+      let refId: string;
+      if (existing.length > 0) {
+        refId = (existing[0] as { ID: string }).ID;
+      } else {
+        refId = uuidv4();
+        await exec(
+          'INSERT INTO "HATCH"."REFERRERS" ("ID", "EMAIL", "FULL_NAME", "COMPANY", "PHONE", "SOURCE", "STATUS") VALUES (?, ?, ?, ?, ?, ?, \'active\')',
+          [refId, email, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.source ?? 'public']
+        );
+      }
+
+      const membershipExists = (await exec(
+        'SELECT "ID" FROM "HATCH"."REFERRER_PROGRAMS" WHERE "REFERRER_ID" = ? AND "PROGRAM_ID" = ?',
+        [refId, input.programId]
+      )) as { ID: string }[];
+
+      if (membershipExists.length === 0) {
+        await exec(
+          'INSERT INTO "HATCH"."REFERRER_PROGRAMS" ("ID", "REFERRER_ID", "PROGRAM_ID", "PARTNER_TYPE_ID", "AGREEMENT_VERSION", "CONSENT_AT", "STATUS") VALUES (?, ?, ?, ?, ?, ?, \'active\')',
+          [uuidv4(), refId, input.programId, input.partnerTypeId, input.termsVersion ?? 1, new Date().toISOString()]
+        );
+      }
+
       await exec(
-        'INSERT INTO "HATCH"."REFERRERS" ("ID", "EMAIL", "FULL_NAME", "COMPANY", "PHONE", "SOURCE", "STATUS") VALUES (?, ?, ?, ?, ?, ?, \'active\')',
-        [refId, email, input.fullName.trim(), input.company?.trim() || null, input.phone?.trim() || null, input.source ?? 'public']
+        'INSERT INTO "HATCH"."REFERRAL_LINKS" ("ID", "REFERRER_ID", "PROGRAM_ID", "CODE") VALUES (?, ?, ?, ?)',
+        [uuidv4(), refId, input.programId, code]
       );
+
+      return refId;
+    });
+
+    return { referrerId, programId: input.programId, partnerTypeId: input.partnerTypeId, code, linkUrl: linkUrl(code) };
+  };
+
+  for (let attemptNo = 0; attemptNo < 6; attemptNo++) {
+    try {
+      return await attempt();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const isDuplicateRace = /duplicate/i.test(msg);
+      if (isDuplicateRace && attemptNo < 5) continue; // rare collision — re-roll with a fresh code
+      throw err;
     }
-
-    const membershipExists = (await exec(
-      'SELECT "ID" FROM "HATCH"."REFERRER_PROGRAMS" WHERE "REFERRER_ID" = ? AND "PROGRAM_ID" = ?',
-      [refId, input.programId]
-    )) as { ID: string }[];
-
-    if (membershipExists.length === 0) {
-      await exec(
-        'INSERT INTO "HATCH"."REFERRER_PROGRAMS" ("ID", "REFERRER_ID", "PROGRAM_ID", "PARTNER_TYPE_ID", "AGREEMENT_VERSION", "CONSENT_AT", "STATUS") VALUES (?, ?, ?, ?, ?, ?, \'active\')',
-        [uuidv4(), refId, input.programId, input.partnerTypeId, input.termsVersion ?? 1, new Date().toISOString()]
-      );
-    }
-
-    await exec(
-      'INSERT INTO "HATCH"."REFERRAL_LINKS" ("ID", "REFERRER_ID", "PROGRAM_ID", "CODE") VALUES (?, ?, ?, ?)',
-      [uuidv4(), refId, input.programId, code]
-    );
-
-    return refId;
-  });
-
-  return { referrerId, programId: input.programId, partnerTypeId: input.partnerTypeId, code, linkUrl: linkUrl(code) };
+  }
+  throw new ReferralError('Could not generate a unique referral code', 500);
 }
 
 // ─── Signup / dedup transaction (FCFS) ───────────────────────────────────────
@@ -839,13 +858,29 @@ export async function setReferrerBlock(
 }
 
 export async function regenerateLinkCode(referrerId: string, programId: string): Promise<string> {
-  const code = await generateUniqueCode();
   const res = await query('SELECT COUNT(*) AS CNT FROM "HATCH"."REFERRALS" WHERE "LINK_ID" IN (SELECT "ID" FROM "HATCH"."REFERRAL_LINKS" WHERE "REFERRER_ID" = ? AND "PROGRAM_ID" = ?)', [referrerId, programId]);
   if (Number(res.rows[0]?.CNT ?? 0) > 0) {
     throw new ReferralError('Cannot regenerate — this link already has referrals. Create a new campaign instead.', 409);
   }
-  await execute('UPDATE "HATCH"."REFERRAL_LINKS" SET "CODE" = ? WHERE "REFERRER_ID" = ? AND "PROGRAM_ID" = ?', [code, referrerId, programId]);
-  return code;
+
+  // Retry loop: a concurrent regeneration could win the race on the UNIQUE("CODE")
+  // constraint — re-roll with a fresh code instead of surfacing a 500.
+  for (let attemptNo = 0; attemptNo < 6; attemptNo++) {
+    const code = await generateUniqueCode();
+    try {
+      const result = await execute('UPDATE "HATCH"."REFERRAL_LINKS" SET "CODE" = ? WHERE "REFERRER_ID" = ? AND "PROGRAM_ID" = ?', [code, referrerId, programId]);
+      if ((result.rowsAffected ?? 0) === 0) {
+        throw new ReferralError('No referral link found for this referrer and program', 404, 'NOT_FOUND');
+      }
+      return code;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const isDuplicateRace = /duplicate/i.test(msg);
+      if (isDuplicateRace && attemptNo < 5) continue;
+      throw err;
+    }
+  }
+  throw new ReferralError('Could not generate a unique referral code', 500);
 }
 
 // ─── Referrer self-service ────────────────────────────────────────────────────
