@@ -14,9 +14,11 @@
  * the public page must pass through sanitizeRichText.
  */
 
-export type DesignBlockType = 'text' | 'image' | 'button' | 'divider' | 'spacer' | 'form';
+export type DesignBlockType = 'text' | 'image' | 'button' | 'divider' | 'spacer' | 'form' | 'field';
 
 export type ButtonLinkType = 'form' | 'url';
+
+export type FieldKind = 'text' | 'email' | 'tel' | 'select';
 
 export interface DesignBlock {
   id: string;
@@ -39,6 +41,10 @@ export interface DesignBlock {
   thickness?: number;
   /** spacer */
   height?: number;
+  /** form field */
+  fieldType?: FieldKind;
+  required?: boolean;
+  options?: string[];
 }
 
 export interface PageDesign {
@@ -47,7 +53,9 @@ export interface PageDesign {
 
 export const DEFAULT_PAGE_DESIGN: PageDesign = { blocks: [] };
 
-const BLOCK_TYPES: DesignBlockType[] = ['text', 'image', 'button', 'divider', 'spacer', 'form'];
+const BLOCK_TYPES: DesignBlockType[] = ['text', 'image', 'button', 'divider', 'spacer', 'form', 'field'];
+
+const FIELD_KINDS: FieldKind[] = ['text', 'email', 'tel', 'select'];
 
 export function newBlockId(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -157,10 +165,33 @@ export function sanitizePageDesign(raw: unknown): PageDesign {
         break;
       case 'form':
         break; // placeholder — real form is embedded at render time
+      case 'field':
+        out.label = typeof block.label === 'string' ? block.label.slice(0, 120) : 'New field';
+        out.fieldType = FIELD_KINDS.includes(block.fieldType as FieldKind) ? (block.fieldType as FieldKind) : 'text';
+        out.required = !!block.required;
+        out.options = Array.isArray(block.options)
+          ? block.options.filter((o): o is string => typeof o === 'string').map((o) => o.slice(0, 200)).slice(0, 25)
+          : undefined;
+        break;
     }
     design.blocks.push(out);
   }
   return design;
+}
+
+/** Form schema derived from the designer's 'field' blocks — this is what the
+ *  public registration form renders (built-ins + these fields) and what the
+ *  signup API stores in customData. Keys are the block ids (stable). */
+export function formSchemaFromDesign(design: PageDesign): { key: string; label: string; type: FieldKind; required: boolean; options?: string[] }[] {
+  return design.blocks
+    .filter((b): b is DesignBlock & { type: 'field' } => b.type === 'field' && !!b.label?.trim())
+    .map((b) => ({
+      key: b.id,
+      label: b.label!.trim(),
+      type: b.fieldType ?? 'text',
+      required: !!b.required,
+      ...(b.fieldType === 'select' ? { options: (b.options ?? []).filter(Boolean) } : {}),
+    }));
 }
 
 export function serializeDesign(design: PageDesign): string {

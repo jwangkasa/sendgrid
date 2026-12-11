@@ -4,12 +4,12 @@ import { useState, useCallback } from 'react';
 import { apiSend } from './api';
 import { Button, Field, inputCls } from './ui';
 import type { PageDesign, DesignBlock, ButtonLinkType } from '@/lib/referralDesign';
-import { newBlockId, serializeDesign } from '@/lib/referralDesign';
+import { newBlockId, serializeDesign, formSchemaFromDesign } from '@/lib/referralDesign';
 import {
   TypeIcon, ImageIcon, MousePointerClickIcon, MinusIcon, SquareDashedIcon,
   MoveUpIcon, MoveDownIcon, Trash2Icon, SaveIcon, BoldIcon, ItalicIcon,
   UnderlineIcon, ListIcon, Link2Icon, AlignLeftIcon, AlignCenterIcon,
-  AlignRightIcon, Heading2Icon, Eraser, Maximize2Icon, Minimize2Icon, CopyIcon, GlobeIcon,
+  AlignRightIcon, Heading2Icon, Eraser, Maximize2Icon, Minimize2Icon, CopyIcon, GlobeIcon, TextCursorInputIcon,
 } from 'lucide-react';
 
 interface PageDesignerProps {
@@ -38,6 +38,7 @@ const PALETTE: { type: DesignBlock['type']; label: string; icon: React.ReactNode
   { type: 'divider', label: 'Divider',   icon: <MinusIcon className="w-3.5 h-3.5" /> },
   { type: 'spacer',  label: 'Spacer',    icon: <SquareDashedIcon className="w-3.5 h-3.5" /> },
   { type: 'form',    label: 'Sign-up form', icon: <Eraser className="w-3.5 h-3.5" /> },
+  { type: 'field',   label: 'Form Field', icon: <TextCursorInputIcon className="w-3.5 h-3.5" /> },
 ];
 
 export function PageDesigner({ token, programId, programSlug, appBase, initial, onSaved }: PageDesignerProps) {
@@ -72,6 +73,7 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
       case 'divider': block.color = '#e5e7eb'; block.thickness = 1; break;
       case 'spacer': block.height = 32; break;
       case 'form': break;
+      case 'field': block.label = 'New field'; block.fieldType = 'text'; block.required = false; break;
     }
     setDesign((d) => ({ blocks: [...d.blocks, block] }));
     setSelectedId(id);
@@ -98,7 +100,10 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
     setSaving(true);
     setError(null);
     try {
-      await apiSend(`/api/referrals/programs/${programId}`, token, 'PATCH', { pageDesign: serializeDesign(design) });
+      await apiSend(`/api/referrals/programs/${programId}`, token, 'PATCH', {
+        pageDesign: serializeDesign(design),
+        formSchema: formSchemaFromDesign(design),
+      });
       setSavedFlash(true);
       setTimeout(() => setSavedFlash(false), 2000);
       onSaved?.();
@@ -154,6 +159,13 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
           <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Sign-up form</p>
             <p className="text-[11px] text-gray-400 mt-1">The registration form renders here on the live page.</p>
+          </div>
+        );
+      case 'field':
+        return (
+          <div className="border border-dashed border-gray-300 rounded-lg px-3 py-2 bg-gray-50/60">
+            <p className="text-xs font-semibold text-gray-700">{b.label}{b.required ? <span className="text-red-500 ml-0.5">*</span> : null}</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">{b.fieldType === 'select' ? 'Dropdown' : b.fieldType === 'email' ? 'Email' : b.fieldType === 'tel' ? 'Phone' : 'Text'} field</p>
           </div>
         );
     }
@@ -323,6 +335,27 @@ export function PageDesigner({ token, programId, programSlug, appBase, initial, 
             <Field label={`Height — ${selected.height ?? 32}px`}>
               <input type="range" min={8} max={240} value={selected.height ?? 32} onChange={(e) => patchBlock(selected.id, { height: Number(e.target.value) })} className="w-full accent-brand-600" />
             </Field>
+          ) : selected.type === 'field' ? (
+            <>
+              <Field label="Label"><input value={selected.label ?? ''} onChange={(e) => patchBlock(selected.id, { label: e.target.value })} className={inputCls} placeholder="e.g. Company size" /></Field>
+              <Field label="Type">
+                <select value={selected.fieldType ?? 'text'} onChange={(e) => patchBlock(selected.id, { fieldType: e.target.value as DesignBlock['fieldType'] })} className={inputCls}>
+                  <option value="text">Text</option>
+                  <option value="email">Email</option>
+                  <option value="tel">Phone</option>
+                  <option value="select">Dropdown</option>
+                </select>
+              </Field>
+              {selected.fieldType === 'select' && (
+                <Field label="Options (comma separated)">
+                  <input value={(selected.options ?? []).join(', ')} onChange={(e) => patchBlock(selected.id, { options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })} className={inputCls} placeholder="Option 1, Option 2" />
+                </Field>
+              )}
+              <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
+                <input type="checkbox" checked={!!selected.required} onChange={(e) => patchBlock(selected.id, { required: e.target.checked })} className="accent-brand-600" /> Required
+              </label>
+              <p className="text-[11px] text-gray-400">This field appears on the live registration form after the built-in name/email/company/phone fields.</p>
+            </>
           ) : (
             <p className="text-xs text-gray-400">The registration form appears here automatically — no configuration needed.</p>
           )}
