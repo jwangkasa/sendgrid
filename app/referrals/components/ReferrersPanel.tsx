@@ -114,13 +114,14 @@ export function ReferrersPanel({ token }: { token: string }) {
       res = { ok: false, message: e instanceof Error ? e.message : 'Failed' };
     }
     if (res?.ok && res.code) {
-      const newUrl = `${window.location.origin}/r/${res.code}`;
+      const base = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/$/, '');
+      const newUrl = `${base}/r/${res.code}`;
       setShareTarget((cur) => (cur
         ? { ...cur, links: cur.links?.map((l) => (l.id === link.id ? { ...l, code: res!.code!, url: newUrl } : l)) }
         : cur));
       try {
         const QRCode = (await import('qrcode')).default;
-        const qr = await QRCode.toDataURL(newUrl, { width: 240, margin: 1 });
+        const qr = await QRCode.toDataURL(canonicalUrl(newUrl), { width: 240, margin: 1 });
         setShareQr((m) => ({ ...m, [link.id]: qr }));
       } catch { /* QR optional */ }
       setLinkMsg({ [link.id]: 'Regenerated ✓' });
@@ -161,6 +162,15 @@ export function ReferrersPanel({ token }: { token: string }) {
 
   const copyLink = (url: string, id: string) => {
     navigator.clipboard.writeText(url).then(() => { setCopiedLink(id); setTimeout(() => setCopiedLink(null), 1500); }).catch(() => {});
+  };
+
+  /** Never show a localhost link to a referrer — canonical base wins. */
+  const canonicalUrl = (u: string): string => {
+    if (/^https?:\/\/localhost/.test(u)) {
+      const base = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/$/, '');
+      return `${base}${u.replace(/^https?:\/\/[^/]+/, '')}`;
+    }
+    return u;
   };
 
   return (
@@ -288,9 +298,9 @@ export function ReferrersPanel({ token }: { token: string }) {
                     <span className="text-xs font-bold text-gray-900 uppercase tracking-wider">{l.programName}</span>
                     <span className="font-mono text-sm font-bold text-brand-700 tracking-widest">{l.code}</span>
                   </div>
-                  <p className="text-xs text-gray-500 font-mono break-all mt-1">{l.url}</p>
+                  <p className="text-xs text-gray-500 font-mono break-all mt-1">{canonicalUrl(l.url)}</p>
                   <div className="mt-2 flex justify-center sm:justify-start gap-1.5 flex-wrap">
-                    <Button small variant="secondary" onClick={() => copyLink(l.url, l.id)}>
+                    <Button small variant="secondary" onClick={() => copyLink(canonicalUrl(l.url), l.id)}>
                       {copiedLink === l.id ? 'Copied!' : 'Copy link'}
                     </Button>
                     <Button small variant="secondary" disabled={busyLink === l.id} onClick={() => void sendInvite(l)} title="Email the link + QR to the referrer">

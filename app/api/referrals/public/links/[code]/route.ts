@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { resolveLinkByCode, referrerIsBlocked, programLive, allowedTargets, ReferralError } from '@/lib/referralEngine';
 import { parseDesign } from '@/lib/referralDesign';
 
+// Prevent every visitor from paying the cold HANA connection cost; the
+// landing payload only changes when the program/admin edits branding.
+const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } };
+
 type Ctx = { params: Promise<{ code: string }> };
 
 // GET /api/referrals/public/links/[code] — landing-page payload for a referral link.
@@ -24,7 +28,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
           ? 'This referral link is no longer active.'
           : (live.reason ?? 'This program is not accepting referrals right now.'),
         program: { name: link.PROGRAM_NAME, slug: link.PROGRAM_SLUG, ended: !live.ok },
-      });
+      }, CACHE);
     }
 
     const referrerName = link.REFERRER_NAME.trim().split(/\s+/);
@@ -49,7 +53,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       },
       referrerName: masked,
       targets: await allowedTargets(link.PROGRAM_ID, link.PARTNER_TYPE_ID),
-    });
+    }, CACHE);
   } catch (err) {
     if (err instanceof ReferralError && err.statusCode === 404) {
       return NextResponse.json({ message: 'Invalid referral link' }, { status: 404 });

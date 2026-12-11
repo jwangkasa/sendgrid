@@ -265,7 +265,14 @@ export function ProgramsPanel({ token }: { token: string }) {
             </div>
 
             {subTab === 'design' && (
-              <PageDesigner key={selectedId} token={token} programId={selectedId} initial={design} onSaved={() => void load()} />
+              <PageDesigner
+                key={selectedId}
+                token={token}
+                programId={selectedId}
+                programSlug={programs.find((p) => p.ID === selectedId)?.SLUG ?? ''}
+                initial={design}
+                onSaved={() => void load()}
+              />
             )}
 
             {subTab === 'settings' ? (

@@ -7,7 +7,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const email = req.nextUrl.searchParams.get('email') ?? undefined;
   try {
     const result = await availability(company, email);
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'public, s-maxage=60' } });
   } catch (err) {
     console.error('[GET /api/referrals/public/availability]', err);
     return NextResponse.json({ status: 'available' }); // fail open for a UX hint

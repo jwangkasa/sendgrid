@@ -9,12 +9,13 @@ import {
   TypeIcon, ImageIcon, MousePointerClickIcon, MinusIcon, SquareDashedIcon,
   MoveUpIcon, MoveDownIcon, Trash2Icon, SaveIcon, BoldIcon, ItalicIcon,
   UnderlineIcon, ListIcon, Link2Icon, AlignLeftIcon, AlignCenterIcon,
-  AlignRightIcon, Heading2Icon, Eraser,
+  AlignRightIcon, Heading2Icon, Eraser, Maximize2Icon, Minimize2Icon, CopyIcon, GlobeIcon,
 } from 'lucide-react';
 
 interface PageDesignerProps {
   token: string;
   programId: string;
+  programSlug: string;
   initial: PageDesign | null;
   onSaved?: () => void;
 }
@@ -38,13 +39,18 @@ const PALETTE: { type: DesignBlock['type']; label: string; icon: React.ReactNode
   { type: 'form',    label: 'Sign-up form', icon: <Eraser className="w-3.5 h-3.5" /> },
 ];
 
-export function PageDesigner({ token, programId, initial, onSaved }: PageDesignerProps) {
+export function PageDesigner({ token, programId, programSlug, initial, onSaved }: PageDesignerProps) {
   const [design, setDesign] = useState<PageDesign>(() => initial && initial.blocks?.length ? initial : { blocks: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const appBase = process.env.NEXT_PUBLIC_APP_URL ?? '';
+  const livePattern = appBase && programSlug ? `${appBase}/refer/${programSlug}/` : appBase;
 
   const selected = design.blocks.find((b) => b.id === selectedId) ?? null;
 
@@ -99,6 +105,13 @@ export function PageDesigner({ token, programId, initial, onSaved }: PageDesigne
     }
   };
 
+  const copyLiveUrl = () => {
+    navigator.clipboard.writeText(`${livePattern}YOUR-CODE`).then(() => {
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1500);
+    }).catch(() => {});
+  };
+
   // ── Block renderer ─────────────────────────────────────────────────────────
 
   const renderBlockContent = (b: DesignBlock) => {
@@ -143,8 +156,21 @@ export function PageDesigner({ token, programId, initial, onSaved }: PageDesigne
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={fullscreen ? 'fixed inset-0 z-50 bg-gray-100 overflow-y-auto p-4 flex flex-col gap-3' : 'flex flex-col gap-3'}>
       {error && <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
+
+      {/* Live URL — the design lives at this pattern on the public domain */}
+      {appBase && programSlug && (
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-green-50 border border-green-200 text-xs text-green-800 flex-wrap">
+          <GlobeIcon className="w-3.5 h-3.5 shrink-0" />
+          <span className="font-medium">Live at:</span>
+          <span className="font-mono">{livePattern}YOUR-CODE</span>
+          <span className="text-green-700">— append a referrer&apos;s unique code from Referrers → New code, e.g. <span className="font-mono">{appBase}/r/8XN8A6Y8</span></span>
+          <Button small variant="secondary" onClick={copyLiveUrl}>
+            <CopyIcon className="w-3 h-3" /> {copiedUrl ? 'Copied!' : 'Copy URL'}
+          </Button>
+        </div>
+      )}
 
       {/* Toolbar */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -159,6 +185,10 @@ export function PageDesigner({ token, programId, initial, onSaved }: PageDesigne
           <Button small variant="secondary" onClick={() => setMobile((m) => !m)}>
             {mobile ? <AlignLeftIcon className="w-3 h-3" /> : <AlignRightIcon className="w-3 h-3" />}
             {mobile ? 'Mobile' : 'Desktop'}
+          </Button>
+          <Button small variant="secondary" onClick={() => setFullscreen((f) => !f)} title="Fullscreen">
+            {fullscreen ? <Minimize2Icon className="w-3.5 h-3.5" /> : <Maximize2Icon className="w-3.5 h-3.5" />}
+            {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           </Button>
           <Button small onClick={save} disabled={saving}>
             <SaveIcon className="w-3.5 h-3.5" /> {saving ? 'Saving…' : savedFlash ? 'Saved ✓' : 'Save design'}

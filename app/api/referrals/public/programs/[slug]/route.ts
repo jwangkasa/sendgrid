@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getProgramBySlug, programLive, partnerTypesForProgram } from '@/lib/referralEngine';
 import { parseDesign } from '@/lib/referralDesign';
 
+const CACHE = { headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } };
+
 type Ctx = { params: Promise<{ slug: string }> };
 
 // GET /api/referrals/public/programs/[slug] — program detail incl. liveness
@@ -31,7 +33,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       live: live.ok,
       reason: live.ok ? null : (live.reason ?? null),
       partnerTypes: await partnerTypesForProgram(program.ID),
-    });
+    }, CACHE);
   } catch (err) {
     console.error('[GET /api/referrals/public/programs/[slug]]', err);
     return NextResponse.json({ message: 'Database error' }, { status: 500 });
