@@ -53,7 +53,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
       referrer.FULL_NAME,
       prog?.NAME ?? 'HatchEvent referral program',
       link.CODE,
-      linkUrl(link.CODE)
+      linkUrl(link.CODE, req)
     );
     return NextResponse.json({ ok: true, sentTo: referrer.EMAIL });
   } catch (err) {

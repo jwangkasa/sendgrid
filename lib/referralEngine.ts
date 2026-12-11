@@ -194,12 +194,22 @@ export function hashIp(ip: string): string {
   return createHash('sha256').update(`ref:${ip}`).digest('hex');
 }
 
-export function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+export interface ReqLike { headers?: { get?: (name: string) => string | null } }
+
+/** App base URL. Env first; falls back to the request's own host (Vercel
+ *  forwards `x-forwarded-host`) so links are correct on ANY deployment even
+ *  when the env var is missing or stale (localhost). */
+export function appUrl(req?: ReqLike): string {
+  const env = process.env.NEXT_PUBLIC_APP_URL;
+  if (env && !/^https?:\/\/localhost/.test(env)) return env.replace(/\/+$/, '');
+  const host = req?.headers?.get?.('x-vercel-forwarded-host')
+    ?? req?.headers?.get?.('x-forwarded-host');
+  if (host) return `https://${host.split(',')[0].trim()}`.replace(/\/+$/, '');
+  return 'http://localhost:3000';
 }
 
-export function linkUrl(code: string): string {
-  return `${appUrl()}/r/${code}`;
+export function linkUrl(code: string, req?: ReqLike): string {
+  return `${appUrl(req)}/r/${code}`;
 }
 
 // ─── Program liveness ─────────────────────────────────────────────────────────
@@ -400,7 +410,7 @@ export interface OnboardResult {
   linkUrl: string;
 }
 
-export async function onboardReferrer(input: OnboardInput): Promise<OnboardResult> {
+export async function onboardReferrer(input: OnboardInput, options?: { req?: ReqLike }): Promise<OnboardResult> {
   if (!input.consent) throw new ReferralError('Consent is required', 400, 'NO_CONSENT');
   if (!input.fullName?.trim() || !input.email?.trim()) {
     throw new ReferralError('Name and email are required', 400, 'INVALID_DATA');
@@ -461,7 +471,7 @@ export async function onboardReferrer(input: OnboardInput): Promise<OnboardResul
       return refId;
     });
 
-    return { referrerId, programId: input.programId, partnerTypeId: input.partnerTypeId, code, linkUrl: linkUrl(code) };
+    return { referrerId, programId: input.programId, partnerTypeId: input.partnerTypeId, code, linkUrl: linkUrl(code, options?.req) };
   };
 
   for (let attemptNo = 0; attemptNo < 6; attemptNo++) {

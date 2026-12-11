@@ -21,13 +21,13 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     );
 
     const res = NextResponse.redirect(
-      new URL(`/refer/${link.PROGRAM_SLUG}/${code}?t=${touchId}`, appUrl())
+      new URL(`/refer/${link.PROGRAM_SLUG}/${code}?t=${touchId}`, appUrl(req))
     );
     // Visible to JS on the landing page so the signup POST can carry the touch id.
     res.cookies.set('ref_touch', touchId, { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
     void referrerIsBlocked(link);
     return res;
   } catch {
-    return NextResponse.redirect(new URL('/refer/invalid', appUrl()));
+    return NextResponse.redirect(new URL('/refer/invalid', appUrl(req)));
   }
 }

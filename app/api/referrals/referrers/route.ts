@@ -47,7 +47,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         code: String(l.CODE),
         programId: String(l.PROGRAM_ID),
         programName: String(l.PROGRAM_NAME),
-        url: linkUrl(String(l.CODE)),
+        url: linkUrl(String(l.CODE), req),
       });
     }
     return NextResponse.json({
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       partnerTypeId: body.partnerTypeId,
       consent: true,
       source: 'internal',
-    });
+    }, { req });
     // Welcome email with link + QR to the new referrer (non-blocking)
     try {
       const prog = (await query<{ NAME: string }>('SELECT "NAME" FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [body.programId])).rows[0];

@@ -33,7 +33,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       partnerTypeId: body.partnerTypeId,
       consent: body.consent,
       source: 'public',
-    });
+    }, { req });
     try {
       const prog = (await query<{ NAME: string }>('SELECT "NAME" FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [body.programId])).rows[0];
       void notifyReferrerInvite(ident.email, ident.fullName, prog?.NAME ?? 'another program', result.code, result.linkUrl);
