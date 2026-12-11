@@ -16,6 +16,7 @@ interface PageDesignerProps {
   token: string;
   programId: string;
   programSlug: string;
+  appBase?: string | null;
   initial: PageDesign | null;
   onSaved?: () => void;
 }
@@ -39,7 +40,7 @@ const PALETTE: { type: DesignBlock['type']; label: string; icon: React.ReactNode
   { type: 'form',    label: 'Sign-up form', icon: <Eraser className="w-3.5 h-3.5" /> },
 ];
 
-export function PageDesigner({ token, programId, programSlug, initial, onSaved }: PageDesignerProps) {
+export function PageDesigner({ token, programId, programSlug, appBase, initial, onSaved }: PageDesignerProps) {
   const [design, setDesign] = useState<PageDesign>(() => initial && initial.blocks?.length ? initial : { blocks: [] });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -49,8 +50,9 @@ export function PageDesigner({ token, programId, programSlug, initial, onSaved }
   const [fullscreen, setFullscreen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  const appBase = process.env.NEXT_PUBLIC_APP_URL ?? '';
-  const livePattern = appBase && programSlug ? `${appBase}/refer/${programSlug}/` : appBase;
+  // Server-provided base wins (runtime-current); build-inlined env is the fallback
+  const appBaseUrl = appBase ?? process.env.NEXT_PUBLIC_APP_URL ?? '';
+  const livePattern = appBaseUrl && programSlug ? `${appBaseUrl}/refer/${programSlug}/` : appBaseUrl;
 
   const selected = design.blocks.find((b) => b.id === selectedId) ?? null;
 
@@ -160,12 +162,12 @@ export function PageDesigner({ token, programId, programSlug, initial, onSaved }
       {error && <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
 
       {/* Live URL — the design lives at this pattern on the public domain */}
-      {appBase && programSlug && (
+      {appBaseUrl && programSlug && (
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-green-50 border border-green-200 text-xs text-green-800 flex-wrap">
           <GlobeIcon className="w-3.5 h-3.5 shrink-0" />
           <span className="font-medium">Live at:</span>
           <span className="font-mono">{livePattern}YOUR-CODE</span>
-          <span className="text-green-700">— append a referrer&apos;s unique code from Referrers → New code, e.g. <span className="font-mono">{appBase}/r/8XN8A6Y8</span></span>
+          <span className="text-green-700">— append a referrer&apos;s unique code from Referrers → New code, e.g. <span className="font-mono">{appBaseUrl}/r/8XN8A6Y8</span></span>
           <Button small variant="secondary" onClick={copyLiveUrl}>
             <CopyIcon className="w-3 h-3" /> {copiedUrl ? 'Copied!' : 'Copy URL'}
           </Button>

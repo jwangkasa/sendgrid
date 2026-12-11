@@ -64,7 +64,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
        ORDER BY pt."NAME", tt."NAME"`,
       [id]
     );
-    return NextResponse.json({ program: { ...programRest, pageDesign: parseDesign(typeof PAGE_DESIGN === 'string' ? PAGE_DESIGN : null) }, rules: rules.rows });
+    return NextResponse.json({ appBase: process.env.NEXT_PUBLIC_APP_URL ?? null, program: { ...programRest, pageDesign: parseDesign(typeof PAGE_DESIGN === 'string' ? PAGE_DESIGN : null) }, rules: rules.rows });
   } catch (err) {
     console.error('[GET /api/referrals/programs/[id]]', err);
     return NextResponse.json({ message: 'Database error' }, { status: 500 });

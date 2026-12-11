@@ -9,7 +9,7 @@ import type { PageDesign } from '@/lib/referralDesign';
 
 interface ProgramsResponse { programs: ProgramAdmin[] }
 interface TypesResponse { partnerTypes: TypeRow[]; targetTypes: TypeRow[]; rewardTypes: TypeRow[] }
-interface ProgramDetail { program: ProgramAdmin; rules: RuleAdmin[] }
+interface ProgramDetail { program: ProgramAdmin; rules: RuleAdmin[]; appBase?: string | null }
 
 type RuleKey = string; // `${partnerTypeId}:${targetTypeId}`
 
@@ -36,6 +36,7 @@ export function ProgramsPanel({ token }: { token: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<'settings' | 'matrix' | 'design'>('matrix');
   const [design, setDesign] = useState<PageDesign | null>(null);
+  const [appBase, setAppBase] = useState<string | null>(null);
 
   // create form
   const [cName, setCName] = useState('');
@@ -87,6 +88,7 @@ export function ProgramsPanel({ token }: { token: string }) {
       const detail = await apiGet<ProgramDetail>(`/api/referrals/programs/${id}`, token);
       const prog = detail.program;
       setDesign(prog.pageDesign ?? null);
+      setAppBase(detail.appBase ?? null);
       setSForm({
         name: prog.NAME, status: prog.STATUS, protection: String(prog.PROTECTION_DAYS),
         attribution: String(prog.ATTRIBUTION_DAYS), extension: String(prog.EXTENSION_DAYS),
@@ -270,6 +272,7 @@ export function ProgramsPanel({ token }: { token: string }) {
                 token={token}
                 programId={selectedId}
                 programSlug={programs.find((p) => p.ID === selectedId)?.SLUG ?? ''}
+                appBase={appBase}
                 initial={design}
                 onSaved={() => void load()}
               />

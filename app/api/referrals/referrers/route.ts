@@ -51,6 +51,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       });
     }
     return NextResponse.json({
+      appBase: process.env.NEXT_PUBLIC_APP_URL ?? null,
       referrers: res.rows.map((r) => ({ ...r, links: linksByReferrer.get(String(r.ID)) ?? [] })),
     });
   } catch (err) {
