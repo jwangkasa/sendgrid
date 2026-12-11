@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend, ProgramAdmin, RuleAdmin, TypeRow } from './api';
 import { Button, Field, Modal, StatusBadge, inputCls } from './ui';
 import { SaveIcon } from 'lucide-react';
+import { PageDesigner } from './PageDesigner';
+import type { PageDesign } from '@/lib/referralDesign';
 
 interface ProgramsResponse { programs: ProgramAdmin[] }
 interface TypesResponse { partnerTypes: TypeRow[]; targetTypes: TypeRow[]; rewardTypes: TypeRow[] }
@@ -32,7 +34,8 @@ export function ProgramsPanel({ token }: { token: string }) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [subTab, setSubTab] = useState<'settings' | 'matrix'>('matrix');
+  const [subTab, setSubTab] = useState<'settings' | 'matrix' | 'design'>('matrix');
+  const [design, setDesign] = useState<PageDesign | null>(null);
 
   // create form
   const [cName, setCName] = useState('');
@@ -83,6 +86,7 @@ export function ProgramsPanel({ token }: { token: string }) {
     try {
       const detail = await apiGet<ProgramDetail>(`/api/referrals/programs/${id}`, token);
       const prog = detail.program;
+      setDesign(prog.pageDesign ?? null);
       setSForm({
         name: prog.NAME, status: prog.STATUS, protection: String(prog.PROTECTION_DAYS),
         attribution: String(prog.ATTRIBUTION_DAYS), extension: String(prog.EXTENSION_DAYS),
@@ -255,9 +259,14 @@ export function ProgramsPanel({ token }: { token: string }) {
               <div className="flex gap-1">
                 <Button small variant={subTab === 'matrix' ? 'primary' : 'secondary'} onClick={() => setSubTab('matrix')}>Reward matrix</Button>
                 <Button small variant={subTab === 'settings' ? 'primary' : 'secondary'} onClick={() => setSubTab('settings')}>Settings</Button>
+                <Button small variant={subTab === 'design' ? 'primary' : 'secondary'} onClick={() => setSubTab('design')}>Landing page</Button>
               </div>
               <Button small variant="danger" onClick={() => selectedId && endProgram(selectedId, sForm.name || 'this program')}>End program</Button>
             </div>
+
+            {subTab === 'design' && (
+              <PageDesigner key={selectedId} token={token} programId={selectedId} initial={design} onSaved={() => void load()} />
+            )}
 
             {subTab === 'settings' ? (
               <div className="grid grid-cols-2 gap-3">

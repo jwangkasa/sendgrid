@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { firebaseAuth } from '@/lib/firebase-client';
 import { Button, Field, Modal, inputCls } from '@/app/referrals/components/ui';
+import type { PageDesign } from '@/lib/referralDesign';
 import { CheckCircle2Icon, CopyIcon, QrCodeIcon, AlertTriangleIcon } from 'lucide-react';
 
 interface FormField {
@@ -39,6 +40,7 @@ interface LandingData {
     formSchema: FormField[] | null;
     termsText: string | null;
     termsVersion: number;
+    pageDesign?: PageDesign | null;
     ended?: boolean;
   };
   targets?: TargetOption[];
@@ -231,6 +233,124 @@ export default function ReferLandingPage() {
   const accent = prog.accentColor ?? '#f59e0b';
   const targets = data.targets ?? [];
 
+  // ── Landing-page designer blocks (rendered above the signup form) ─────────
+  const design = prog.pageDesign ?? null;
+  const hasDesign = !!design && design.blocks.length > 0;
+  const hasFormBlock = hasDesign && design.blocks.some((b) => b.type === 'form');
+
+  const scrollToForm = () => {
+    document.getElementById('signup-form')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const renderSignupForm = () => (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      {targets.length > 1 && (
+        <Field label="I am referring a…">
+          <select value={targetTypeId} onChange={(e) => setTargetTypeId(e.target.value)} className={inputCls}>
+            {targets.map((t) => (
+              <option key={t.targetTypeId} value={t.targetTypeId}>
+                {t.name}
+                {t.rewardAmount != null ? ` — reward ${t.currency} ${Number(t.rewardAmount).toFixed(2)} (${t.rewardType ?? 'cash'})` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+
+      <div className="flex items-end gap-2">
+        <div className="flex-1">
+          <Field label="Your details (Google or manual)">
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputCls} />
+          </Field>
+        </div>
+        <Button type="button" variant="secondary" onClick={fillGoogle}>Google</Button>
+      </div>
+
+      <Field label="Full name">
+        <input value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputCls} placeholder="Your name" required />
+      </Field>
+      <Field label="Organisation / company">
+        <input value={company} onChange={(e) => setCompany(e.target.value)} className={inputCls} placeholder="Company name" />
+      </Field>
+      <Field label="Phone (optional)">
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="+65…" />
+      </Field>
+
+      {prog.formSchema?.map((f) => (
+        <Field key={f.key} label={f.label}>
+          {f.type === 'select' && f.options ? (
+            <select value={custom[f.key] ?? ''} onChange={(e) => setCustom({ ...custom, [f.key]: e.target.value })} className={inputCls} required={f.required}>
+              <option value="">Select…</option>
+              {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          ) : (
+            <input
+              type={f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : 'text'}
+              value={custom[f.key] ?? ''}
+              onChange={(e) => setCustom({ ...custom, [f.key]: e.target.value })}
+              className={inputCls}
+              required={f.required}
+            />
+          )}
+        </Field>
+      ))}
+
+      {/* Honeypot (hidden from humans) */}
+      <input tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} className="hidden" aria-hidden="true" />
+
+      <label className="flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-brand-600" />
+        <span>
+          I confirm I wish to sign up, and I consent to HatchEvent contacting me about this referral. {prog.termsText ? <a href="#" onClick={(ev) => { ev.preventDefault(); window.alert(prog.termsText ?? ''); }} className="text-brand-600 underline">Read terms</a> : null}
+        </span>
+      </label>
+
+      <Button type="submit" disabled={submitting || !fullName.trim() || !email.trim() || !consent}>
+        {submitting ? 'Submitting…' : 'Submit sign-up'}
+      </Button>
+    </form>
+  );
+
+  const renderBlocks = () =>
+    (design?.blocks ?? []).map((b) => {
+      switch (b.type) {
+        case 'text':
+          return <div key={b.id} className="px-1" dangerouslySetInnerHTML={{ __html: b.content ?? '' }} />;
+        case 'image':
+          return b.url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={b.id} src={b.url} alt={b.alt ?? ''} className="w-full rounded-xl object-contain" />
+          ) : null;
+        case 'button':
+          return (
+            <div key={b.id} className={`flex justify-${b.align ?? 'left'}`}>
+              <a
+                href={b.linkType === 'url' && b.href ? b.href : '#signup-form'}
+                target={b.linkType === 'url' && b.href ? '_blank' : undefined}
+                rel="noreferrer"
+                onClick={(e) => { if (b.linkType !== 'url') { e.preventDefault(); scrollToForm(); } }}
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold shadow-sm"
+                style={{ background: b.bgColor ?? '#0284c7', color: b.textColor ?? '#ffffff', borderRadius: b.borderRadius ?? 10 }}
+              >
+                {b.label ?? 'Join now'}
+              </a>
+            </div>
+          );
+        case 'divider':
+          return <hr key={b.id} style={{ borderTop: `${b.thickness ?? 1}px solid ${b.color ?? '#e5e7eb'}`, borderBottom: 'none', margin: 0 }} />;
+        case 'spacer':
+          return <div key={b.id} style={{ height: b.height ?? 32 }} />;
+        case 'form':
+          return (
+            <div key={b.id} id="signup-form" className="panel p-6">
+              {renderSignupForm()}
+            </div>
+          );
+        default:
+          return null;
+      }
+    });
+
   // Success screen
   if (result) {
     const isGood = result.status === 'accepted' || result.status === 'under_review';
@@ -259,7 +379,8 @@ export default function ReferLandingPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Hero */}
+      {!hasDesign && (
+      /* Hero */
       <div className="w-full" style={{ background: `linear-gradient(135deg, ${accent}22, ${accent}0d 60%, #ffffff)` }}>
         <div className="max-w-2xl mx-auto px-6 py-10 flex flex-col items-center text-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -269,83 +390,25 @@ export default function ReferLandingPage() {
           <p className="text-[11px] text-gray-400">Invited by <strong>{data.referrerName}</strong></p>
         </div>
       </div>
+      )}
 
-      <div className="max-w-2xl mx-auto px-6 pb-12">
-        <div className="panel p-6">
-          {error && <div className="mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
-          {availability === 'unavailable' && (
-            <div className="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
-              This organisation is already registered in our program or is an existing customer.
-            </div>
-          )}
+      <div className="max-w-2xl mx-auto px-6 pb-12 flex flex-col gap-6 pt-8">
+        {error && <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>}
+        {availability === 'unavailable' && (
+          <div className="px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
+            This organisation is already registered in our program or is an existing customer.
+          </div>
+        )}
 
-          <form onSubmit={submit} className="flex flex-col gap-3">
-            {targets.length > 1 && (
-              <Field label="I am referring a…">
-                <select value={targetTypeId} onChange={(e) => setTargetTypeId(e.target.value)} className={inputCls}>
-                  {targets.map((t) => (
-                    <option key={t.targetTypeId} value={t.targetTypeId}>
-                      {t.name}
-                      {t.rewardAmount != null ? ` — reward ${t.currency} ${Number(t.rewardAmount).toFixed(2)} (${t.rewardType ?? 'cash'})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
+        {hasDesign && (
+          <div className="flex flex-col gap-4">{renderBlocks()}</div>
+        )}
 
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Field label="Your details (Google or manual)">
-                  <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputCls} />
-                </Field>
-              </div>
-              <Button type="button" variant="secondary" onClick={fillGoogle}>Google</Button>
-            </div>
-
-            <Field label="Full name">
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputCls} placeholder="Your name" required />
-            </Field>
-            <Field label="Organisation / company">
-              <input value={company} onChange={(e) => setCompany(e.target.value)} className={inputCls} placeholder="Company name" />
-            </Field>
-            <Field label="Phone (optional)">
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="+65…" />
-            </Field>
-
-            {prog.formSchema?.map((f) => (
-              <Field key={f.key} label={f.label}>
-                {f.type === 'select' && f.options ? (
-                  <select value={custom[f.key] ?? ''} onChange={(e) => setCustom({ ...custom, [f.key]: e.target.value })} className={inputCls} required={f.required}>
-                    <option value="">Select…</option>
-                    {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                ) : (
-                  <input
-                    type={f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : 'text'}
-                    value={custom[f.key] ?? ''}
-                    onChange={(e) => setCustom({ ...custom, [f.key]: e.target.value })}
-                    className={inputCls}
-                    required={f.required}
-                  />
-                )}
-              </Field>
-            ))}
-
-            {/* Honeypot (hidden from humans) */}
-            <input tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} className="hidden" aria-hidden="true" />
-
-            <label className="flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 accent-brand-600" />
-              <span>
-                I confirm I wish to sign up, and I consent to HatchEvent contacting me about this referral. {prog.termsText ? <a href="#" onClick={(ev) => { ev.preventDefault(); window.alert(prog.termsText ?? ''); }} className="text-brand-600 underline">Read terms</a> : null}
-              </span>
-            </label>
-
-            <Button type="submit" disabled={submitting || !fullName.trim() || !email.trim() || !consent}>
-              {submitting ? 'Submitting…' : 'Submit sign-up'}
-            </Button>
-          </form>
+        {!hasFormBlock && (
+        <div id="signup-form" className="panel p-6">
+          {renderSignupForm()}
         </div>
+        )}
       </div>
 
       <QrModal open={qrOpen} onClose={() => setQrOpen(false)} qrDataUrl={qrDataUrl} linkUrl={linkUrl} />

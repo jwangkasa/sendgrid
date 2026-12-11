@@ -2,6 +2,8 @@
 
 // Typed API client + shared row types for the referral admin portal.
 
+import type { PageDesign } from '@/lib/referralDesign';
+
 export interface ReferralAdminRow {
   ID: string;
   PROGRAM_NAME: string;
@@ -39,6 +41,7 @@ export interface ProgramAdmin {
   CREATED_AT: string;
   RULE_COUNT?: number;
   REFERRAL_COUNT?: number;
+  pageDesign?: PageDesign | null;
 }
 
 export interface RuleAdmin {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveLinkByCode, referrerIsBlocked, programLive, allowedTargets, ReferralError } from '@/lib/referralEngine';
+import { parseDesign } from '@/lib/referralDesign';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -44,6 +45,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
         termsText: link.TERMS_TEXT,
         termsVersion: link.TERMS_VERSION,
         expiresAt: link.PROGRAM_EXPIRES_AT,
+        pageDesign: parseDesign(link.PAGE_DESIGN),
       },
       referrerName: masked,
       targets: await allowedTargets(link.PROGRAM_ID, link.PARTNER_TYPE_ID),

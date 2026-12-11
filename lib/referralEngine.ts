@@ -34,6 +34,8 @@ export interface ProgramRow {
   ACCENT_COLOR: string | null;
   TERMS_TEXT: string | null;
   TERMS_VERSION: number;
+  PAGE_DESIGN: string | null;
+  CREATED_AT: string;
 }
 
 export interface RuleRow {
@@ -75,6 +77,7 @@ export interface ResolvedLink {
   TERMS_VERSION: number;
   PROTECTION_DAYS: number;
   ATTRIBUTION_DAYS: number;
+  PAGE_DESIGN: string | null;
 }
 
 export class ReferralError extends Error {
@@ -260,7 +263,8 @@ export async function resolveLinkByCode(code: string): Promise<ResolvedLink> {
             p."NAME" AS PROGRAM_NAME, p."SLUG" AS PROGRAM_SLUG, p."STATUS" AS PROGRAM_STATUS,
             p."STARTS_AT" AS PROGRAM_STARTS_AT, p."EXPIRES_AT" AS PROGRAM_EXPIRES_AT,
             p."FORM_SCHEMA", p."HERO_TITLE", p."TAGLINE", p."IMAGE_URL", p."ACCENT_COLOR",
-            p."TERMS_TEXT", p."TERMS_VERSION", p."PROTECTION_DAYS", p."ATTRIBUTION_DAYS"
+            p."TERMS_TEXT", p."TERMS_VERSION", p."PROTECTION_DAYS", p."ATTRIBUTION_DAYS",
+            p."PAGE_DESIGN"
      FROM "HATCH"."REFERRAL_LINKS" l
      JOIN "HATCH"."REFERRER_PROGRAMS" rp
        ON rp."REFERRER_ID" = l."REFERRER_ID" AND rp."PROGRAM_ID" = l."PROGRAM_ID"

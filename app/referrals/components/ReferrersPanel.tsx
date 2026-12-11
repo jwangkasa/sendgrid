@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiSend, ProgramAdmin, ReferrerAdmin, TypeRow } from './api';
+import { apiGet, apiSend, ProgramAdmin, ReferrerAdmin, ReferrerLink, TypeRow } from './api';
 import { Button, Field, Modal, StatusBadge, inputCls } from './ui';
-import { Link2Icon, Share2Icon, ShieldOffIcon, ShieldIcon } from 'lucide-react';
+import { Link2Icon, MailIcon, RefreshCwIcon, ShieldOffIcon, ShieldIcon } from 'lucide-react';
 
 interface ReferrersResponse { referrers: ReferrerAdmin[] }
 interface TypesResponse { partnerTypes: TypeRow[]; targetTypes: TypeRow[]; rewardTypes: TypeRow[] }
@@ -17,7 +17,6 @@ export function ReferrersPanel({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [blockTarget, setBlockTarget] = useState<ReferrerAdmin | null>(null);
-  const [regenerateTarget, setRegenerateTarget] = useState<{ id: string; name: string } | null>(null);
   // add-form
   const [fName, setFName] = useState('');
   const [fEmail, setFEmail] = useState('');
@@ -27,11 +26,11 @@ export function ReferrersPanel({ token }: { token: string }) {
   // block-form
   const [blockReason, setBlockReason] = useState('');
   const [blockExpiry, setBlockExpiry] = useState('');
-  const [regCodeProgram, setRegCodeProgram] = useState('');
-  const [newCode, setNewCode] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<ReferrerAdmin | null>(null);
   const [shareQr, setShareQr] = useState<Record<string, string>>({});
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
+  const [linkMsg, setLinkMsg] = useState<Record<string, string>>({});
+  const [busyLink, setBusyLink] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -102,18 +101,54 @@ export function ReferrersPanel({ token }: { token: string }) {
     if (res) { setBlockTarget(null); setBlockReason(''); setBlockExpiry(''); await load(); }
   };
 
-  const doRegenerate = async () => {
-    if (!regenerateTarget || !regCodeProgram) return;
-    const res = await apiSend<{ ok: boolean; code?: string }>(`/api/referrals/referrers/${regenerateTarget.id}`, token, 'PATCH', {
-      action: 'regenerate', programId: regCodeProgram,
-    }).catch((e) => { setError(e.message); return null; });
-    if (res?.ok) { setNewCode(res.code ?? ''); await load(); }
+  const regenerateLink = async (link: ReferrerLink) => {
+    if (!shareTarget) return;
+    setBusyLink(link.id);
+    setLinkMsg({});
+    let res: { ok?: boolean; code?: string; message?: string } | null = null;
+    try {
+      res = await apiSend<{ ok: boolean; code?: string }>(`/api/referrals/referrers/${shareTarget.ID}`, token, 'PATCH', {
+        action: 'regenerate', programId: link.programId,
+      });
+    } catch (e) {
+      res = { ok: false, message: e instanceof Error ? e.message : 'Failed' };
+    }
+    if (res?.ok && res.code) {
+      const newUrl = `${window.location.origin}/r/${res.code}`;
+      setShareTarget((cur) => (cur
+        ? { ...cur, links: cur.links?.map((l) => (l.id === link.id ? { ...l, code: res!.code!, url: newUrl } : l)) }
+        : cur));
+      try {
+        const QRCode = (await import('qrcode')).default;
+        const qr = await QRCode.toDataURL(newUrl, { width: 240, margin: 1 });
+        setShareQr((m) => ({ ...m, [link.id]: qr }));
+      } catch { /* QR optional */ }
+      setLinkMsg({ [link.id]: 'Regenerated ✓' });
+      void load();
+    } else {
+      setLinkMsg({ [link.id]: res?.message ?? 'Could not regenerate — this link may already have referrals.' });
+    }
+    setBusyLink(null);
+  };
+
+  const sendInvite = async (link: ReferrerLink) => {
+    if (!shareTarget) return;
+    setBusyLink(link.id);
+    setLinkMsg({});
+    try {
+      const res = await apiSend<{ ok: boolean; sentTo?: string }>(`/api/referrals/referrers/${shareTarget.ID}/resend-invite`, token, 'POST', { programId: link.programId });
+      setLinkMsg({ [link.id]: res.sentTo ? `Email sent ✓ (${res.sentTo})` : 'Email sent ✓' });
+    } catch (e) {
+      setLinkMsg({ [link.id]: e instanceof Error ? e.message : 'Email failed' });
+    }
+    setBusyLink(null);
   };
 
   const openShare = async (r: ReferrerAdmin) => {
     setShareTarget(r);
     setShareQr({});
     setCopiedLink(null);
+    setLinkMsg({});
     if (r.links?.length) {
       const QRCode = (await import('qrcode')).default;
       const map: Record<string, string> = {};
@@ -174,14 +209,11 @@ export function ReferrersPanel({ token }: { token: string }) {
                   <td className="px-3 py-2.5 text-gray-500">{new Date(r.CREATED_AT).toLocaleDateString()}</td>
                   <td className="px-3 py-2.5">
                     <div className="flex gap-1.5 flex-wrap">
-                      <Button small variant="secondary" onClick={() => void openShare(r)} title="Share link & QR">
-                        <Share2Icon className="w-3 h-3 text-gray-400" /> Share
+                      <Button small variant="secondary" onClick={() => void openShare(r)} title="View code, email it or regenerate">
+                        <Link2Icon className="w-3 h-3 text-gray-400" /> New code
                       </Button>
                       <Button small variant={r.STATUS === 'blocked' ? 'secondary' : 'danger'} onClick={() => { setBlockTarget(r); setBlockReason(''); setBlockExpiry(''); }}>
                         {r.STATUS === 'blocked' ? <><ShieldIcon className="w-3 h-3" /> Unblock</> : <><ShieldOffIcon className="w-3 h-3" /> Block</>}
-                      </Button>
-                      <Button small variant="secondary" onClick={() => { setRegenerateTarget({ id: r.ID, name: r.FULL_NAME }); setRegCodeProgram(''); setNewCode(null); }}>
-                        <Link2Icon className="w-3 h-3 text-gray-400" /> New code
                       </Button>
                     </div>
                   </td>
@@ -237,8 +269,8 @@ export function ReferrersPanel({ token }: { token: string }) {
         </div>
       </Modal>
 
-      {/* Share link + QR */}
-      <Modal open={shareTarget !== null} onClose={() => setShareTarget(null)} title={`Share — ${shareTarget?.FULL_NAME ?? ''}`} wide>
+      {/* Referral code pop-up: existing code/URL + QR, send by email, regenerate */}
+      <Modal open={shareTarget !== null} onClose={() => setShareTarget(null)} title={`Referral code — ${shareTarget?.FULL_NAME ?? ''}`} wide>
         <div className="flex flex-col gap-4">
           {(shareTarget?.links?.length ?? 0) === 0 ? (
             <p className="text-sm text-gray-500">No referral links yet for this referrer.</p>
@@ -257,41 +289,27 @@ export function ReferrersPanel({ token }: { token: string }) {
                     <span className="font-mono text-sm font-bold text-brand-700 tracking-widest">{l.code}</span>
                   </div>
                   <p className="text-xs text-gray-500 font-mono break-all mt-1">{l.url}</p>
-                  <div className="mt-2 flex justify-center sm:justify-start">
+                  <div className="mt-2 flex justify-center sm:justify-start gap-1.5 flex-wrap">
                     <Button small variant="secondary" onClick={() => copyLink(l.url, l.id)}>
                       {copiedLink === l.id ? 'Copied!' : 'Copy link'}
                     </Button>
+                    <Button small variant="secondary" disabled={busyLink === l.id} onClick={() => void sendInvite(l)} title="Email the link + QR to the referrer">
+                      <MailIcon className="w-3 h-3 text-gray-400" /> {busyLink === l.id ? 'Sending…' : 'Send by email'}
+                    </Button>
+                    <Button small variant="secondary" disabled={busyLink === l.id} onClick={() => void regenerateLink(l)} title="Generate a new code (only if no referrals yet)">
+                      <RefreshCwIcon className="w-3 h-3 text-gray-400" /> {busyLink === l.id ? 'Working…' : 'Regenerate'}
+                    </Button>
                   </div>
+                  {linkMsg[l.id] && (
+                    <p className={`mt-2 text-[11px] font-medium ${linkMsg[l.id].startsWith('Email sent') || linkMsg[l.id].startsWith('Regenerated') ? 'text-green-600' : 'text-red-600'}`}>
+                      {linkMsg[l.id]}
+                    </p>
+                  )}
                 </div>
               </div>
             ))
           )}
         </div>
-      </Modal>
-
-      {/* Regenerate code */}
-      <Modal open={regenerateTarget !== null} onClose={() => { setRegenerateTarget(null); setNewCode(null); }} title={`New link code — ${regenerateTarget?.name ?? ''}`}>
-        {newCode ? (
-          <div className="flex flex-col gap-3">
-            <p className="text-xs text-gray-600">New share code:</p>
-            <div className="px-3 py-2 rounded-lg bg-brand-50 border border-brand-200 text-brand-700 font-mono font-bold text-center">{newCode}</div>
-            <p className="text-[11px] text-gray-400">Share URL: <span className="font-mono">{window.location.origin}/r/{newCode}</span></p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <Field label="Program">
-              <select value={regCodeProgram} onChange={(e) => setRegCodeProgram(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {programs.filter((p) => p.STATUS === 'active').map((p) => <option key={p.ID} value={p.ID}>{p.NAME}</option>)}
-              </select>
-            </Field>
-            <p className="text-[11px] text-gray-400">Only possible if the current link has no referrals yet.</p>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setRegenerateTarget(null)}>Cancel</Button>
-              <Button onClick={doRegenerate} disabled={!regCodeProgram}>Generate</Button>
-            </div>
-          </div>
-        )}
       </Modal>
     </div>
   );

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getProgramBySlug, programLive, partnerTypesForProgram } from '@/lib/referralEngine';
+import { parseDesign } from '@/lib/referralDesign';
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -11,6 +12,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
     if (!program) return NextResponse.json({ message: 'Program not found' }, { status: 404 });
 
     const live = programLive(program);
+    const pageDesign = parseDesign(program.PAGE_DESIGN);
     return NextResponse.json({
       program: {
         id: program.ID,
@@ -24,6 +26,7 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<NextResponse> {
         termsText: program.TERMS_TEXT,
         termsVersion: program.TERMS_VERSION,
         expiresAt: program.EXPIRES_AT,
+        pageDesign,
       },
       live: live.ok,
       reason: live.ok ? null : (live.reason ?? null),

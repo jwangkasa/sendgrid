@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuth, AuthError } from '@/lib/auth-middleware';
 import { query, execute } from '@/lib/db';
+import { parseDesign, sanitizePageDesign, serializeDesign } from '@/lib/referralDesign';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,6 +20,7 @@ const ProgramPatchSchema = z.object({
   termsText: z.string().max(4000).nullable().optional(),
   termsVersion: z.number().int().optional(),
   formSchema: z.array(z.record(z.string(), z.unknown())).nullable().optional(),
+  pageDesign: z.string().max(20000).nullable().optional(),
 });
 
 async function adminOr401(req: NextRequest): Promise<boolean> {
@@ -33,6 +35,15 @@ async function adminOr401(req: NextRequest): Promise<boolean> {
   }
 }
 
+function storePageDesign(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    return serializeDesign(sanitizePageDesign(JSON.parse(raw)));
+  } catch {
+    return null;
+  }
+}
+
 // GET /api/referrals/programs/[id] — detail incl. reward matrix rows
 export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
   if (!(await adminOr401(req))) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
@@ -40,6 +51,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
   try {
     const program = (await query('SELECT * FROM "HATCH"."REFERRAL_PROGRAMS" WHERE "ID" = ?', [id])).rows[0];
     if (!program) return NextResponse.json({ message: 'Not found' }, { status: 404 });
+    const { PAGE_DESIGN, ...programRest } = program as Record<string, unknown>;
     const rules = await query<Record<string, unknown>>(
       `SELECT r."ID", r."PROGRAM_ID", r."PARTNER_TYPE_ID", r."TARGET_TYPE_ID", r."ALLOWED", r."REWARD_TYPE_ID",
               r."REWARD_AMOUNT", r."CURRENCY", r."RESTRICTION_NOTE", r."ACTIVE",
@@ -52,7 +64,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
        ORDER BY pt."NAME", tt."NAME"`,
       [id]
     );
-    return NextResponse.json({ program, rules: rules.rows });
+    return NextResponse.json({ program: { ...programRest, pageDesign: parseDesign(typeof PAGE_DESIGN === 'string' ? PAGE_DESIGN : null) }, rules: rules.rows });
   } catch (err) {
     console.error('[GET /api/referrals/programs/[id]]', err);
     return NextResponse.json({ message: 'Database error' }, { status: 500 });
@@ -88,6 +100,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<NextResponse> {
   if (body.termsText !== undefined) push('TERMS_TEXT', body.termsText);
   if (body.termsVersion !== undefined) push('TERMS_VERSION', body.termsVersion);
   if (body.formSchema !== undefined) push('FORM_SCHEMA', body.formSchema ? JSON.stringify(body.formSchema) : null);
+  if (body.pageDesign !== undefined) push('PAGE_DESIGN', storePageDesign(body.pageDesign));
 
   if (sets.length === 0) return NextResponse.json({ ok: true });
 
