@@ -38,6 +38,7 @@ export interface ProgramAdmin {
   ACCENT_COLOR: string | null;
   TERMS_TEXT: string | null;
   TERMS_VERSION: number;
+  FORM_SCHEMA?: string | null;
   CREATED_AT: string;
   RULE_COUNT?: number;
   REFERRAL_COUNT?: number;

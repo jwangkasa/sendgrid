@@ -11,6 +11,14 @@ interface ProgramsResponse { programs: ProgramAdmin[] }
 interface TypesResponse { partnerTypes: TypeRow[]; targetTypes: TypeRow[]; rewardTypes: TypeRow[] }
 interface ProgramDetail { program: ProgramAdmin; rules: RuleAdmin[]; appBase?: string | null }
 
+interface FormFieldDraft {
+  key: string;
+  label: string;
+  type: 'text' | 'email' | 'tel' | 'select';
+  required: boolean;
+  options?: string[];
+}
+
 type RuleKey = string; // `${partnerTypeId}:${targetTypeId}`
 
 interface RuleDraft {
@@ -24,6 +32,25 @@ interface RuleDraft {
 
 const emptyDraft = (): RuleDraft => ({ allowed: false, rewardTypeId: null, rewardAmount: '20', currency: 'SGD', restrictionNote: '', active: true });
 
+function parseFormSchema(raw: string | null | undefined): FormFieldDraft[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object')
+      .map((f) => ({
+        key: typeof f.key === 'string' ? f.key : `field_${Math.random().toString(36).slice(2, 8)}`,
+        label: typeof f.label === 'string' ? f.label : '',
+        type: f.type === 'email' || f.type === 'tel' || f.type === 'select' ? f.type : 'text',
+        required: !!f.required,
+        options: Array.isArray(f.options) ? f.options.filter((o): o is string => typeof o === 'string') : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export function ProgramsPanel({ token }: { token: string }) {
   const [programs, setPrograms] = useState<ProgramAdmin[]>([]);
   const [partnerTypes, setPartnerTypes] = useState<TypeRow[]>([]);
@@ -34,9 +61,10 @@ export function ProgramsPanel({ token }: { token: string }) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [subTab, setSubTab] = useState<'settings' | 'matrix' | 'design'>('matrix');
+  const [subTab, setSubTab] = useState<'settings' | 'matrix' | 'design' | 'form'>('matrix');
   const [design, setDesign] = useState<PageDesign | null>(null);
   const [appBase, setAppBase] = useState<string | null>(null);
+  const [formFields, setFormFields] = useState<FormFieldDraft[]>([]);
 
   // create form
   const [cName, setCName] = useState('');
@@ -89,6 +117,7 @@ export function ProgramsPanel({ token }: { token: string }) {
       const prog = detail.program;
       setDesign(prog.pageDesign ?? null);
       setAppBase(detail.appBase ?? null);
+      setFormFields(parseFormSchema(prog.FORM_SCHEMA));
       setSForm({
         name: prog.NAME, status: prog.STATUS, protection: String(prog.PROTECTION_DAYS),
         attribution: String(prog.ATTRIBUTION_DAYS), extension: String(prog.EXTENSION_DAYS),
@@ -179,6 +208,34 @@ export function ProgramsPanel({ token }: { token: string }) {
     }
   };
 
+  const saveFormFields = async () => {
+    if (!selectedId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const clean = formFields
+        .filter((f) => f.label.trim())
+        .map((f) => ({
+          key: f.key || `field_${Math.random().toString(36).slice(2, 8)}`,
+          label: f.label.trim(),
+          type: f.type,
+          required: f.required,
+          ...(f.type === 'select' ? { options: (f.options ?? []).filter(Boolean) } : {}),
+        }));
+      await apiSend(`/api/referrals/programs/${selectedId}`, token, 'PATCH', { formSchema: clean });
+      await load();
+      await openDetail(selectedId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const patchFormField = (index: number, patch: Partial<FormFieldDraft>) => {
+    setFormFields((list) => list.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  };
+
   const createProgram = async () => {
     if (!cName.trim() || !cSlug.trim()) return;
     setBusy(true);
@@ -261,6 +318,7 @@ export function ProgramsPanel({ token }: { token: string }) {
               <div className="flex gap-1">
                 <Button small variant={subTab === 'matrix' ? 'primary' : 'secondary'} onClick={() => setSubTab('matrix')}>Reward matrix</Button>
                 <Button small variant={subTab === 'settings' ? 'primary' : 'secondary'} onClick={() => setSubTab('settings')}>Settings</Button>
+                <Button small variant={subTab === 'form' ? 'primary' : 'secondary'} onClick={() => setSubTab('form')}>Form fields</Button>
                 <Button small variant={subTab === 'design' ? 'primary' : 'secondary'} onClick={() => setSubTab('design')}>Landing page</Button>
               </div>
               <Button small variant="danger" onClick={() => selectedId && endProgram(selectedId, sForm.name || 'this program')}>End program</Button>
@@ -276,6 +334,58 @@ export function ProgramsPanel({ token }: { token: string }) {
                 initial={design}
                 onSaved={() => void load()}
               />
+            )}
+
+            {subTab === 'form' && (
+              <div className="flex flex-col gap-3">
+                <p className="text-[11px] text-gray-500">
+                  Full name, email, organisation, phone and the consent checkbox are always shown. Add extra fields below — they appear on the public registration form right after the built-in ones.
+                </p>
+                <div className="flex flex-col gap-2">
+                  {formFields.length === 0 && (
+                    <div className="panel px-4 py-6 text-center text-sm text-gray-400">No custom fields yet.</div>
+                  )}
+                  {formFields.map((f, i) => (
+                    <div key={f.key} className="border border-gray-200 rounded-xl p-3 grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-4">
+                        <input value={f.label} onChange={(e) => patchFormField(i, { label: e.target.value })} placeholder="Field label" className={inputCls} />
+                      </div>
+                      <div className="col-span-2">
+                        <select value={f.type} onChange={(e) => patchFormField(i, { type: e.target.value as FormFieldDraft['type'] })} className={inputCls}>
+                          <option value="text">Text</option>
+                          <option value="email">Email</option>
+                          <option value="tel">Phone</option>
+                          <option value="select">Dropdown</option>
+                        </select>
+                      </div>
+                      {f.type === 'select' ? (
+                        <div className="col-span-4">
+                          <input
+                            value={(f.options ?? []).join(', ')}
+                            onChange={(e) => patchFormField(i, { options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })}
+                            placeholder="Options, comma separated"
+                            className={inputCls}
+                          />
+                        </div>
+                      ) : (
+                        <div className="col-span-4" />
+                      )}
+                      <label className="col-span-1 flex items-center justify-center gap-1 text-[11px] font-medium text-gray-500 cursor-pointer">
+                        <input type="checkbox" checked={f.required} onChange={(e) => patchFormField(i, { required: e.target.checked })} className="accent-brand-600" /> Req
+                      </label>
+                      <div className="col-span-1 flex justify-end">
+                        <Button small variant="ghost" onClick={() => setFormFields((l) => l.filter((_, x) => x !== i))}>Remove</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between">
+                  <Button small variant="secondary" onClick={() => setFormFields((l) => [...l, { key: `field_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, label: '', type: 'text', required: false }])}>
+                    + Add field
+                  </Button>
+                  <Button small onClick={saveFormFields} disabled={busy}><SaveIcon className="w-3.5 h-3.5" /> Save form</Button>
+                </div>
+              </div>
             )}
 
             {subTab === 'settings' ? (
