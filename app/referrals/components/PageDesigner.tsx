@@ -137,6 +137,29 @@ export function PageDesigner({ token, programId, programSlug, appBase, branding,
 
   // ── Block renderer ─────────────────────────────────────────────────────────
 
+  const formInputCls = 'w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-400 placeholder-gray-300';
+
+  const renderField = (fb: DesignBlock) => {
+    const req = fb.required ? <span className="text-red-500 ml-0.5">*</span> : null;
+    if (fb.fieldType === 'select') {
+      return (
+        <div key={fb.id} className="flex flex-col gap-1">
+          <label className="text-xs font-semibold text-gray-600">{fb.label}{req}</label>
+          <select disabled tabIndex={-1} className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm text-gray-400">
+            {(fb.options ?? []).map((o, i) => <option key={i}>{o}</option>)}
+          </select>
+        </div>
+      );
+    }
+    const type = fb.fieldType === 'email' ? 'email' : fb.fieldType === 'tel' ? 'tel' : 'text';
+    return (
+      <div key={fb.id} className="flex flex-col gap-1">
+        <label className="text-xs font-semibold text-gray-600">{fb.label}{req}</label>
+        <input type={type} disabled readOnly tabIndex={-1} placeholder={fb.label} className={formInputCls} />
+      </div>
+    );
+  };
+
   const renderBlockContent = (b: DesignBlock) => {
     switch (b.type) {
       case 'text':
@@ -170,18 +193,33 @@ export function PageDesigner({ token, programId, programSlug, appBase, branding,
         return <div style={{ height: b.height ?? 32 }} />;
       case 'form':
         return (
-          <div className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Sign-up form</p>
-            <p className="text-[11px] text-gray-400 mt-1">The registration form renders here on the live page.</p>
+          <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-sm">
+            <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-2">Sign-up form — live preview</p>
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-end gap-2">
+                <div className="flex-1 flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-600">Your details (Google or manual)</label>
+                  <input disabled tabIndex={-1} placeholder="you@example.com" className={formInputCls} />
+                </div>
+                <button disabled className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs text-gray-500 border-b h-10">Google</button>
+              </div>
+              {[['Full name', 'Your name'], ['Organisation / company', 'Company name'], ['Phone (optional)', '+65…']].map(([label, ph]) => (
+                <div key={label} className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-gray-600">{label}</label>
+                  <input disabled tabIndex={-1} placeholder={ph} className={formInputCls} />
+                </div>
+              ))}
+              {design.blocks.filter((x) => x.type === 'field').map((fb) => renderField(fb))}
+              <label className="flex items-start gap-2 text-xs text-gray-600">
+                <input type="checkbox" disabled className="mt-0.5 accent-brand-600" />
+                <span>I confirm I wish to sign up, and I consent to HatchEvent contacting me about this referral.</span>
+              </label>
+              <button disabled className="px-4 py-2.5 rounded-lg bg-brand-600/70 text-white text-sm font-medium cursor-default">Submit sign-up</button>
+            </div>
           </div>
         );
       case 'field':
-        return (
-          <div className="border border-dashed border-gray-300 rounded-lg px-3 py-2 bg-gray-50/60">
-            <p className="text-xs font-semibold text-gray-700">{b.label}{b.required ? <span className="text-red-500 ml-0.5">*</span> : null}</p>
-            <p className="text-[11px] text-gray-400 mt-0.5">{b.fieldType === 'select' ? 'Dropdown' : b.fieldType === 'email' ? 'Email' : b.fieldType === 'tel' ? 'Phone' : 'Text'} field</p>
-          </div>
-        );
+        return renderField(b);
     }
   };
 
