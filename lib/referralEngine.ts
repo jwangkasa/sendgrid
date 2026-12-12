@@ -390,6 +390,69 @@ export async function partnerTypesForProgram(programId: string): Promise<Partner
 
 // ─── Referrer onboarding ──────────────────────────────────────────────────────
 
+export interface PublicProgramOption {
+  id: string;
+  slug: string;
+  name: string;
+  heroTitle: string | null;
+  tagline: string | null;
+  imageUrl: string | null;
+  accentColor: string | null;
+  expiresAt: string | null;
+  partnerTypes: PartnerTypeOption[];
+}
+
+interface JoinedProgramRow extends ProgramRow {
+  PT_ID: string | null;
+  PT_CODE: string | null;
+  PT_NAME: string | null;
+  PT_DESC: string | null;
+}
+
+/**
+ * Programs + their eligible partner types in a SINGLE round trip (the old
+ * list-open-then-query-per-program pattern was 1+N cross-region queries).
+ */
+export async function listOpenProgramsWithPartnerTypes(): Promise<PublicProgramOption[]> {
+  const now = new Date();
+  const res = await query<JoinedProgramRow>(
+    `SELECT p."ID", p."NAME", p."SLUG", p."MODE", p."STATUS", p."STARTS_AT", p."EXPIRES_AT",
+            p."PROTECTION_DAYS", p."ATTRIBUTION_DAYS", p."EXTENSION_DAYS", p."MATCH_SCOPE",
+            p."FORM_SCHEMA", p."HERO_TITLE", p."TAGLINE", p."IMAGE_URL", p."ACCENT_COLOR",
+            p."TERMS_TEXT", p."TERMS_VERSION", p."PAGE_DESIGN", p."CREATED_AT",
+            pt."ID" AS PT_ID, pt."CODE" AS PT_CODE, pt."NAME" AS PT_NAME, pt."DESCRIPTION" AS PT_DESC
+     FROM "HATCH"."REFERRAL_PROGRAMS" p
+     LEFT JOIN "HATCH"."REFERRAL_RULES" r
+       ON r."PROGRAM_ID" = p."ID" AND r."ACTIVE" = 1
+     LEFT JOIN "HATCH"."PARTNER_TYPES" pt
+       ON pt."ID" = r."PARTNER_TYPE_ID" AND pt."ACTIVE" = 1
+     WHERE p."STATUS" = 'active'
+     ORDER BY p."NAME", pt."NAME"`
+  );
+
+  const byId = new Map<string, { row: ProgramRow; partnerTypes: PartnerTypeOption[] }>();
+  for (const r of res.rows) {
+    let entry = byId.get(r.ID);
+    if (!entry) {
+      entry = { row: r, partnerTypes: [] };
+      byId.set(r.ID, entry);
+    }
+    if (r.PT_ID && !entry.partnerTypes.some((x) => x.id === r.PT_ID)) {
+      entry.partnerTypes.push({ id: r.PT_ID, code: r.PT_CODE ?? '', name: r.PT_NAME ?? '', description: r.PT_DESC ?? null });
+    }
+  }
+
+  const out: PublicProgramOption[] = [];
+  for (const { row, partnerTypes } of byId.values()) {
+    if (!programLive(row, now).ok) continue;
+    out.push({
+      id: row.ID, slug: row.SLUG, name: row.NAME, heroTitle: row.HERO_TITLE, tagline: row.TAGLINE,
+      imageUrl: row.IMAGE_URL, accentColor: row.ACCENT_COLOR, expiresAt: row.EXPIRES_AT, partnerTypes,
+    });
+  }
+  return out;
+}
+
 export interface OnboardInput {
   fullName: string;
   email: string;
