@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend } from './api';
 import { Button, Field, inputCls } from './ui';
 import {
-  PencilIcon, XIcon, SaveIcon, MoveUpIcon, MoveDownIcon, MailIcon, EyeIcon, RotateCcwIcon,
+  PencilIcon, XIcon, SaveIcon, MoveUpIcon, MoveDownIcon, MailIcon, EyeIcon, EyeOffIcon, RotateCcwIcon,
 } from 'lucide-react';
 import type { FlowConfig, FlowNode, TemplateMap, EmailKey } from '@/lib/referralOverview';
 import { DEFAULT_FLOW as DF, DEFAULT_TEMPLATES as DT, TEMPLATE_TOKENS as TT, previewTemplate as PT, LAYOUT_WRAPPER as LW } from '@/lib/referralOverview';
@@ -148,8 +148,13 @@ export function OverviewFlowPanel({ token }: { token: string }) {
             <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2">Flow stages</p>
             <div className="flex flex-col gap-2">
               {flow.nodes.map((n, i) => (
-                <div key={n.id} className={`border rounded-xl p-3 grid grid-cols-12 gap-2 items-start ${n.hidden ? 'bg-gray-50 opacity-60' : 'bg-white'}`}>
-                  <div className="col-span-12 sm:col-span-3">
+                <div key={n.id} className={`border rounded-xl p-3 grid grid-cols-12 gap-2 items-start transition-colors ${n.hidden ? 'bg-amber-50/60 border-amber-200 opacity-80' : 'bg-white'}`}>
+                  <div className="col-span-12 sm:col-span-3 flex flex-col gap-1">
+                    {n.hidden && (
+                      <span className="inline-flex w-fit items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold text-amber-700 uppercase tracking-wide">
+                        <EyeOffIcon className="w-2.5 h-2.5" /> Hidden
+                      </span>
+                    )}
                     <input value={n.label} onChange={(e) => updateNode(n.id, { label: e.target.value })} className={inputCls} placeholder="Label" />
                   </div>
                   <div className="col-span-12 sm:col-span-5">
@@ -170,7 +175,13 @@ export function OverviewFlowPanel({ token }: { token: string }) {
                   <div className="col-span-6 sm:col-span-1 flex items-center justify-end gap-0.5">
                     <button title="Move up" onClick={() => moveNode(n.id, -1)} disabled={i === 0} className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-30"><MoveUpIcon className="w-3.5 h-3.5" /></button>
                     <button title="Move down" onClick={() => moveNode(n.id, 1)} disabled={i === flow.nodes.length - 1} className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-30"><MoveDownIcon className="w-3.5 h-3.5" /></button>
-                    <button title={n.hidden ? 'Show' : 'Hide'} onClick={() => updateNode(n.id, { hidden: !n.hidden })} className={`p-1 ${n.hidden ? 'text-gray-300' : 'text-gray-500 hover:text-gray-700'}`}><EyeIcon className="w-3.5 h-3.5" /></button>
+                    <button
+                      title={n.hidden ? 'Show this stage in the diagram' : 'Hide this stage from the diagram'}
+                      onClick={() => updateNode(n.id, { hidden: !n.hidden })}
+                      className={`p-1 rounded ${n.hidden ? 'text-amber-600 hover:text-amber-700' : 'text-gray-500 hover:text-gray-700'}`}
+                    >
+                      {n.hidden ? <EyeOffIcon className="w-3.5 h-3.5" /> : <EyeIcon className="w-3.5 h-3.5" />}
+                    </button>
                   </div>
                 </div>
               ))}
