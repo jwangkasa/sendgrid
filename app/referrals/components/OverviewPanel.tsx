@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiGet } from './api';
+import { OverviewFlowPanel } from './OverviewFlowPanel';
 
 interface StatsResponse {
   stats: Record<string, number | string>;
@@ -67,6 +68,8 @@ export function OverviewPanel({ token, onGo }: { token: string; onGo: (tab: stri
           </div>
         )}
       </div>
+
+      <OverviewFlowPanel token={token} />
     </div>
   );
 }

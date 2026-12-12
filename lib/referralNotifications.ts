@@ -4,7 +4,13 @@
  * Transactional emails for the referral program, sent via SendGrid's REST
  * v3 API (same auth pattern as lib/sendgrid.ts). All senders swallow errors
  * — notifications must never break the business flow.
+ *
+ * Subject/body wording is DB-editable (see lib/referralTemplates.ts); these
+ * functions render the stored templates with escaped {{token}} values so staff
+ * edits change what is actually sent.
  */
+
+import { getTemplates, renderTemplate, type EmailTemplate } from '@/lib/referralTemplates';
 
 interface EmailPayload {
   to: string;
@@ -57,16 +63,23 @@ const LAYOUT = (body: string) => `
     <p style="color:#9ca3af; font-size:12px;">This is an automated message from the HatchEvent referral program.</p>
   </div>`;
 
+const appBase = () => process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+
+// Resolve a stored template (getTemplates falls back to the code default).
+async function tpl(key: 'invite' | 'receipt' | 'status' | 'payout'): Promise<EmailTemplate> {
+  const t = await getTemplates();
+  return t[key];
+}
+
 /** Receipt to the referred contact (requires their consent at signup). */
 export async function notifySignupReceipt(to: string, programName: string): Promise<void> {
   try {
+    const t = await tpl('receipt');
+    const vars = { programName };
     await send({
       to,
-      subject: `Thanks — your ${programName} referral has been received`,
-      html: LAYOUT(`
-        <p>Thank you! Your details have been received by the <strong>${programName}</strong>.</p>
-        <p>Our team will be in touch shortly. If you were referred by someone, they may earn a reward once your sign-up is confirmed.</p>
-      `),
+      subject: renderTemplate(t.subject, vars),
+      html: LAYOUT(renderTemplate(t.body, vars)),
     });
   } catch (err) {
     console.error('[referral-notify] signup receipt failed:', err instanceof Error ? err.message : err);
@@ -91,24 +104,31 @@ export async function notifyReferrerInvite(
       console.error('[referral-notify] QR attach failed:', qrErr instanceof Error ? qrErr.message : qrErr);
     }
 
-    const app = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+    const t = await tpl('invite');
+    const vars = { name, programName, code, url, dashboardUrl: `${appBase()}/referrer/login` };
     await send({
       to,
-      subject: `Your ${programName} referral link is ready 🎉`,
-      html: LAYOUT(`
-        <p>Hi ${name},</p>
-        <p>Welcome to the <strong>${programName}</strong>! Your unique referral code:</p>
-        <p style="font-size:24px;font-weight:800;letter-spacing:4px;text-align:center;color:#0284c7;">${code}</p>
-        <p style="text-align:center;"><a href="${url}" style="color:#0284c7;">${url}</a></p>
-        <p>Share the link (or the attached QR code) with the people you want to refer — every successful referral earns you a reward.</p>
-        <p>Track your referrals and earnings in your <a href="${app}/referrer/login">referrer dashboard</a>.</p>
-      `),
+      subject: renderTemplate(t.subject, vars),
+      html: LAYOUT(renderTemplate(t.body, vars)),
       attachments: attachment ? [attachment] : undefined,
     });
   } catch (err) {
     console.error('[referral-notify] invite failed:', err instanceof Error ? err.message : err);
   }
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  submitted: 'received',
+  accepted: 'accepted',
+  under_review: 'requires a quick review',
+  converted: 'converted',
+  commission_pending: 'approved for commission',
+  paid: 'paid',
+  rejected: 'rejected',
+  duplicate: 'a duplicate',
+  expired: 'expired',
+  disputed: 'disputed',
+};
 
 /** Status change to the referrer who owns the referral. */
 export async function notifyStatusChange(
@@ -121,32 +141,24 @@ export async function notifyStatusChange(
   currency: string | null,
   restrictionNote: string | null
 ): Promise<void> {
-  const statusLabels: Record<string, string> = {
-    submitted: 'received',
-    accepted: 'accepted',
-    under_review: 'requires a quick review',
-    converted: 'converted',
-    commission_pending: 'approved for commission',
-    paid: 'paid',
-    rejected: 'rejected',
-    duplicate: 'a duplicate',
-    expired: 'expired',
-    disputed: 'disputed',
-  };
-  const label = statusLabels[newStatus] ?? newStatus;
+  const label = STATUS_LABELS[newStatus] ?? newStatus;
   const rewardLine = amount != null
-    ? `<p>Reward: <strong>${currency ?? 'SGD'} ${Number(amount).toFixed(2)}</strong>${restrictionNote ? ` <span style="color:#6b7280;">(${restrictionNote})</span>` : ''}</p>`
-    : '';
+    ? `${currency ?? 'SGD'} ${Number(amount).toFixed(2)}${restrictionNote ? ` (${restrictionNote})` : ''}`
+    : '—';
   try {
+    const t = await tpl('status');
+    const vars = {
+      referrerName,
+      programName,
+      referredCompany: referredCompany ?? '',
+      statusLabel: label,
+      rewardLine,
+      dashboardUrl: `${appBase()}/referrer/dashboard`,
+    };
     await send({
       to,
-      subject: `[${programName}] Your referral is ${label}`,
-      html: LAYOUT(`
-        <p>Hi ${referrerName},</p>
-        <p>Your referral${referredCompany ? ` for <strong>${referredCompany}</strong>` : ''} in the <strong>${programName}</strong> is now <strong>${label}</strong>.</p>
-        ${rewardLine}
-        <p>Track everything in your <a href="${process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'}/referrer/dashboard">referral dashboard</a>.</p>
-      `),
+      subject: renderTemplate(t.subject, vars),
+      html: LAYOUT(renderTemplate(t.body, vars)),
     });
   } catch (err) {
     console.error('[referral-notify] status change failed:', err instanceof Error ? err.message : err);
@@ -162,14 +174,12 @@ export async function notifyPayoutPaid(
   batchId: string
 ): Promise<void> {
   try {
+    const t = await tpl('payout');
+    const vars = { referrerName, amount: Number(amount).toFixed(2), currency, batchId: batchId.slice(0, 8) };
     await send({
       to,
-      subject: `Your referral payout of ${currency} ${Number(amount).toFixed(2)} has been paid`,
-      html: LAYOUT(`
-        <p>Hi ${referrerName},</p>
-        <p>Great news — your referral reward of <strong>${currency} ${Number(amount).toFixed(2)}</strong> has been paid (batch #${batchId.slice(0, 8)}).</p>
-        <p>Thank you for growing the HatchEvent community!</p>
-      `),
+      subject: renderTemplate(t.subject, vars),
+      html: LAYOUT(renderTemplate(t.body, vars)),
     });
   } catch (err) {
     console.error('[referral-notify] payout paid failed:', err instanceof Error ? err.message : err);
