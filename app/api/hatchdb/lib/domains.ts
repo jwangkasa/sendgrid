@@ -5,13 +5,91 @@
  */
 
 export const DOMAIN_MAP: Record<string, { label: string; emoji: string; tables: string[] }> = {
-  vendors:      { label: 'Vendors & Marketplace',  emoji: '🏢', tables: ['vendors','vendor_listings','vendor_categories','vendor_listing_offers','vendor_listing_features','category_amenities','vendor_listing_media','products','sponsored_listings','vendor_settings','vendor_rank_profiles'] },
-  events:       { label: 'Core Events & Planning', emoji: '📅', tables: ['events','event_locations','event_shortlists','event_product_services','event_service_orders','eos','eo_members','eo_settings','eo_vendor_reviews'] },
-  rfqs:         { label: 'RFQs & Quotations',      emoji: '💌', tables: ['rfqs','rfq_vendors','rfq_logs','rfq_attachments','eo_rfq_grants','eo_rfq_grant_requests'] },
-  rsvp:         { label: 'RSVP & Guest Journey',   emoji: '👥', tables: ['rsvp_projects','rsvp_templates','rsvp_contacts','rsvp_invites','rsvp_responses','rsvp_notifications','rsvp_links','rsvp_activity_logs','address_books'] },
-  billing:      { label: 'Orders & Wallets',       emoji: '🛒', tables: ['orders','stripe_payments','credit_wallets','credit_ledger','points_wallets','points_ledger','discounts','taxes'] },
-  ai_analytics: { label: 'AI & Analytics',         emoji: '🤖', tables: ['ai_chat_sessions','ai_chat_slots','ai_prompts','ai_query_history','ai_search_cache','ai_settings','listing_impressions','listing_clicks','vendor_listing_view_logs','listing_analytics_daily'] },
-  system:       { label: 'Auth & System',          emoji: '⚙️', tables: ['users','roles','permissions','model_has_roles','role_has_permissions','personal_access_tokens','media','activity_log','failed_jobs','jobs','email_template_logs'] },
+  vendors: {
+    label: 'Vendors & Marketplace', emoji: '🏢',
+    tables: [
+      'vendors','vendor_listings','vendor_categories','vendor_listing_offers',
+      'vendor_listing_features','category_amenities','category_descriptions',
+      'vendor_listing_media','vendor_listing_videos','vendor_listing_brochures',
+      'vendor_listing_usps','vendor_listing_amenities','vendor_listing_service_areas',
+      'vendor_listing_mlp_categories','products','sponsored_listings',
+      'vendor_settings','vendor_rank_profiles','vendor_ranking_criteria','vendor_ranking_rules',
+      'vendor_search_vectors','vendor_invites','vendor_notifications','vendor_eo_feedback',
+      'vendor_listing_view','vendor_listing_view_counts','vendor_listing_view_logs',
+      'vendor_listing_entitlements','vendor_listing_entitlement_logs',
+      'listing_impressions','listing_clicks','listing_analytics_daily','impression_transactions',
+      'banners','banner_meta','negative_keywords',
+    ],
+  },
+  events: {
+    label: 'Core Events & Planning', emoji: '📅',
+    tables: [
+      'events','event_locations','event_shortlists','event_product_services','event_service_orders',
+      'eos','eo_members','eo_settings','eo_vendor_reviews','eo_vendor_validations',
+      'eo_tiers','eo_member_tiers','eo_tier_history','user_eo','favourites',
+    ],
+  },
+  rfqs: {
+    label: 'RFQs & Quotations', emoji: '💌',
+    tables: [
+      'rfqs','rfq_vendors','rfq_logs','rfq_attachments','eo_rfq_grants','eo_rfq_grant_requests',
+    ],
+  },
+  rsvp: {
+    label: 'RSVP & Guest Journey', emoji: '👥',
+    tables: [
+      'rsvp_projects','rsvp_templates','rsvp_template_categories',
+      'rsvp_contacts','rsvp_invites','rsvp_responses','rsvp_notifications',
+      'rsvp_links','rsvp_activity_logs','rsvp_assets','rsvp_invite_logs','rsvp_invite_queue',
+      'rsvp_orders','rsvp_product_services',
+      'rsvp_campaigns','rsvp_campaign_contacts','rsvp_campaign_sends',
+      'address_books',
+    ],
+  },
+  billing: {
+    label: 'Orders & Wallets', emoji: '🛒',
+    tables: [
+      'orders','stripe_payments','stripe_webhook_events',
+      'credit_wallets','credit_ledger','credit_lots','credit_usage_lots',
+      'points_wallets','points_ledger','points_lots','points_usage_lots',
+      'membership_orders','member_memberships','members','membership_history','membership_activity_log',
+      'discounts','taxes','user_billing_addresses',
+      'mlp_amount','mlp_audit_trail','mlp_categories','mlp_discount','mlp_pax',
+      'xero_connections','xero_sync_logs',
+      'promotions','promotion_dispatch_queue',
+    ],
+  },
+  ai_analytics: {
+    label: 'AI & Analytics', emoji: '🤖',
+    tables: [
+      'ai_chat_sessions','ai_chat_slots','ai_prompts','ai_query_history',
+      'ai_search_cache','ai_settings','ai_feedback',
+    ],
+  },
+  communications: {
+    label: 'Comms & Notifications', emoji: '📨',
+    tables: [
+      'email_templates','email_template_logs',
+      'edm_campaigns',
+      'user_notifications','user_notification_emails','user_notification_flags',
+      'account_notification_logs',
+      'fcm_tokens','magic_login_tokens',
+    ],
+  },
+  system: {
+    label: 'Auth & System', emoji: '⚙️',
+    tables: [
+      'users','user_vendor',
+      'roles','permissions','model_has_roles','model_has_permissions','role_has_permissions',
+      'personal_access_tokens','password_reset_tokens',
+      'media','media_cleanup_logs','activity_log',
+      'api_keys','api_key_logs',
+      'sessions','cache','cache_locks',
+      'jobs','job_batches','failed_jobs',
+      'import_batches','import_rows',
+      'live_sync_id_map','logs','migrations',
+    ],
+  },
 };
 
 export const SEED_TABLE_META: Record<string, { rows: number; desc: string; cols: string[] }> = {
