@@ -317,7 +317,7 @@ function TableList({ profiles }: { profiles: TableProfile[] }) {
   const [filterAnomaly, setFilterAnomaly] = useState(false);
 
   const sorted = useMemo(() => {
-    let list = filterAnomaly ? profiles.filter((p) => p.anomalies.length > 0) : [...profiles];
+    const list = filterAnomaly ? profiles.filter((p) => p.anomalies.length > 0) : [...profiles];
     if (sortKey === 'rowCount')   list.sort((a, b) => b.rowCount - a.rowCount);
     if (sortKey === 'anomalies')  list.sort((a, b) => b.anomalies.length - a.anomalies.length);
     if (sortKey === 'nullPct')    list.sort((a, b) => {

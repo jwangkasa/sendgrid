@@ -142,7 +142,6 @@ async function profileTable(
     const nullPct    = rowCount > 0 ? Math.round((nullCount / rowCount) * 1000) / 10 : 0;
     const anomalies: string[] = [];
 
-    let distinctCount: number | null = null;
     let minVal: string | null = null;
     let maxVal: string | null = null;
 
@@ -182,7 +181,7 @@ async function profileTable(
       key:           col.key,
       nullCount,
       nullPct,
-      distinctCount,
+      distinctCount: null,
       minVal,
       maxVal,
       anomalies,
