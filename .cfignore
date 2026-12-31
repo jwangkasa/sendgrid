@@ -1,6 +1,5 @@
 .git
 .github
-.next
 node_modules
 .env.local
 .env*.local
