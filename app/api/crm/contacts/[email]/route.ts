@@ -5,7 +5,7 @@ import type { CrmContact, CrmCampaignHistory } from '@/lib/types';
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { email: string } }
+  { params }: { params: Promise<{ email: string }> }
 ): Promise<NextResponse> {
   try { await requireAuth(req); }
   catch (err) {
@@ -13,7 +13,8 @@ export async function GET(
     return NextResponse.json({ message: 'Authentication error' }, { status: 401 });
   }
 
-  const email = decodeURIComponent(params.email);
+  const { email: rawEmail } = await params;
+  const email = decodeURIComponent(rawEmail);
 
   try {
     const [contactRes, historyRes] = await Promise.all([
