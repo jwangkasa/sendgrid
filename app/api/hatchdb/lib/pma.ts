@@ -78,6 +78,7 @@ export async function createPmaSession(): Promise<{ session: PmaSession; token: 
     token:        initToken,
   });
 
+  // Use redirect:'manual' so we capture auth cookies set on the 302 redirect response
   const loginRes = await fetch(`${baseUrl}/index.php?route=/`, {
     method:   'POST',
     headers:  {
@@ -86,14 +87,16 @@ export async function createPmaSession(): Promise<{ session: PmaSession; token: 
       'Cookie':        cookieHeader(cookies),
     },
     body:     loginBody.toString(),
-    redirect: 'follow',
+    redirect: 'manual',
   });
 
   const rawSetCookies2 = loginRes.headers.getSetCookie?.() ?? [];
   cookies = { ...cookies, ...parseCookies(rawSetCookies2) };
 
-  // Step 3: Re-GET to get post-login token
-  const homeRes = await fetch(`${baseUrl}/index.php`, {
+  // Step 3: Follow the redirect manually, then re-GET to get post-login token
+  const redirectTarget = loginRes.headers.get('location') ?? `${baseUrl}/index.php`;
+  const redirectUrl = redirectTarget.startsWith('http') ? redirectTarget : `${baseUrl}${redirectTarget}`;
+  const homeRes = await fetch(redirectUrl, {
     headers: { ...baseHeaders, 'Cookie': cookieHeader(cookies) },
     redirect: 'follow',
   });
@@ -134,9 +137,14 @@ export async function runSql(
   });
 
   const text = await res.text();
-  // Response is JSON with a "message" field containing HTML
   try {
-    const json = JSON.parse(text) as { message?: string };
+    const json = JSON.parse(text) as { message?: string; success?: boolean; error?: string };
+    if (!json.success && json.error) {
+      console.error('[pma] runSql error:', json.error, 'sql:', sql.slice(0, 80));
+    }
+    if (!json.success && !json.message) {
+      console.error('[pma] runSql no message, full response:', text.slice(0, 200));
+    }
     return json.message ?? text;
   } catch {
     return text;
