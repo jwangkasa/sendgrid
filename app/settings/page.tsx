@@ -50,7 +50,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="app-shell min-h-screen bg-gray-50">
       <AppNav active="settings" userEmail={userEmail} onSignOut={handleSignOut} />
 
       <main className="max-w-[1400px] mx-auto px-6 py-8 space-y-6">
