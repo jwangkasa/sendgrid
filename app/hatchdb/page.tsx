@@ -7,8 +7,9 @@ import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { AppNav } from '@/app/components/AppNav';
 import SchemaExplorer from './components/SchemaExplorer';
 import SnapshotDashboard from './components/SnapshotDashboard';
+import EtlBuilder from './components/EtlBuilder';
 
-type Tab = 'schema' | 'snapshot';
+type Tab = 'schema' | 'snapshot' | 'etl';
 
 export default function HatchDbPage() {
   const router                     = useRouter();
@@ -54,7 +55,7 @@ export default function HatchDbPage() {
           </div>
           {/* Tab switcher */}
           <div className="flex gap-1 bg-gray-200 p-1 rounded-lg text-sm">
-            {(['schema', 'snapshot'] as Tab[]).map((tab) => (
+            {(['schema', 'snapshot', 'etl'] as Tab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -64,7 +65,7 @@ export default function HatchDbPage() {
                     : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {tab === 'schema' ? 'Schema Explorer' : 'Data Snapshot'}
+                {tab === 'schema' ? 'Schema Explorer' : tab === 'snapshot' ? 'Data Snapshot' : 'ETL Builder'}
               </button>
             ))}
           </div>
@@ -72,7 +73,9 @@ export default function HatchDbPage() {
         <div className="panel flex-1 overflow-hidden">
           {activeTab === 'schema'
             ? <SchemaExplorer idToken={idToken} />
-            : <SnapshotDashboard idToken={idToken} />}
+            : activeTab === 'snapshot'
+            ? <SnapshotDashboard idToken={idToken} />
+            : <EtlBuilder idToken={idToken} />}
         </div>
       </div>
     </div>

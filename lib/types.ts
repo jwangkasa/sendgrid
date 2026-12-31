@@ -283,6 +283,41 @@ export interface SequenceAuditLog {
   clicks: number;
 }
 
+// ─── ETL Builder types ───────────────────────────────────────────────────────
+
+export interface EtlJoin {
+  table:    string;
+  alias:    string;
+  fkCol:    string;   // column in this table
+  pkTable:  string;   // the table it references
+  pkCol:    string;   // column in pkTable
+}
+
+export interface EtlMapping {
+  srcExpr: string;   // e.g. "vendors.email" or "CONCAT(v.first_name,' ',v.last_name)"
+  crmCol:  'EMAIL' | 'FIRST_NAME' | 'LAST_NAME' | 'COMPANY' | 'PHONE';
+}
+
+export interface EtlPipeline {
+  ID:            string;
+  NAME:          string;
+  TARGET_TYPE:   'Vendor' | 'Event Organizer';
+  ROOT_TABLE:    string;
+  JOINS_JSON:    EtlJoin[];
+  MAPPING_JSON:  EtlMapping[];
+  LAST_RUN_AT:   string | null;
+  LAST_ROW_COUNT: number | null;
+  CREATED_AT:    string;
+  UPDATED_AT:    string;
+}
+
+export interface FkEdge {
+  fromTable:  string;
+  fromCol:    string;
+  toTable:    string;
+  toCol:      string;
+}
+
 // ─── CRM types ────────────────────────────────────────────────────────────────
 
 export type ContactType = 'Vendor' | 'Event Organizer';
