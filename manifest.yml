@@ -2,14 +2,14 @@
 applications:
   - name: bulk-email-engine
     memory: 512M
-    disk_quota: 2G
+    disk_quota: 1G
     instances: 1
     buildpacks:
       - nodejs_buildpack
-    command: npm start
+    command: node .next/standalone/server.js
     health-check-type: http
     health-check-http-endpoint: /api/health
     env:
       NODE_ENV: production
+      PORT: 8080
       NEXT_TELEMETRY_DISABLED: 1
-      NODE_MODULES_CACHE: "false"

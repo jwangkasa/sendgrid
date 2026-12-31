@@ -1,4 +1,4 @@
-/** @type {import('next').NextConfig} */
+import type { NextConfig } from 'next';
 
 const securityHeaders = [
   { key: 'X-Frame-Options',           value: 'DENY' },
@@ -6,7 +6,8 @@ const securityHeaders = [
   { key: 'Referrer-Policy',           value: 'strict-origin-when-cross-origin' },
 ];
 
-const nextConfig = {
+const nextConfig: NextConfig = {
+  output: 'standalone',
   serverExternalPackages: ['hdb', 'firebase-admin'],
   images: {
     remotePatterns: [
@@ -26,4 +27,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+export default nextConfig;

@@ -5,7 +5,6 @@
   "scripts": {
     "dev": "next dev --turbo",
     "build": "next build",
-    "heroku-postbuild": "echo 'pre-built .next present, skipping rebuild'",
     "start": "next start",
     "lint": "eslint .",
     "type-check": "tsc --noEmit",
