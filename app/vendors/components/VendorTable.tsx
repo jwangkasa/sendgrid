@@ -414,9 +414,9 @@ export function VendorTable({
         );
       }
       if (field === 'Email') {
-        return <span className={`text-gray-600 font-mono text-[11px] ${!val ? 'text-gray-300 italic' : ''}`}>{val || '—'}</span>;
+        return <span className={`font-mono text-[11px] truncate block ${!val ? 'text-gray-300 italic' : 'text-gray-600'}`}>{val || '—'}</span>;
       }
-      return <span className={`text-xs ${!val ? 'text-gray-300 italic' : 'text-gray-700'}`}>{val || '—'}</span>;
+      return <span className={`text-xs truncate block ${!val ? 'text-gray-300 italic' : 'text-gray-700'}`}>{val || '—'}</span>;
     },
     size: width,
   }), [editState, saveEdit, cancelEdit, updateDraft]);
@@ -670,7 +670,7 @@ export function VendorTable({
             Drag here to set row groups
           </div>
 
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full text-xs border-collapse table-fixed">
             <thead className="sticky top-0 z-10 bg-white">
               {table.getHeaderGroups().map((headerGroup, hgIndex) => (
                 <tr key={headerGroup.id}
@@ -815,14 +815,16 @@ export function VendorTable({
                         <td
                           key={cell.id}
                           style={{ width: cell.column.getSize() }}
-                          className="px-3 py-2 max-w-0 border-r border-gray-50 last:border-r-0"
+                          className="px-3 py-2 overflow-hidden border-r border-gray-50 last:border-r-0"
                           onClick={
                             ['select', 'actions', 'drag'].includes(cell.column.id)
                               ? (e) => e.stopPropagation()
                               : undefined
                           }
                         >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          <div className="truncate">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </div>
                         </td>
                       ))}
                     </tr>
