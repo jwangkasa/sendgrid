@@ -9,6 +9,13 @@
  *
  * The caller is responsible for chunking. Both functions throw on non-2xx
  * responses so the dispatch route can abort its transaction.
+ *
+ * Rate-limit strategy:
+ *   SendGrid Essentials allows 600 requests/minute. We send recipients in
+ *   sub-batches of 10 with a 1-second pause between sub-batches, giving a
+ *   sustained rate of ~600/min — safely within limits for any plan tier.
+ *   Each sub-batch fires concurrently (10 parallel calls), keeping total
+ *   dispatch time for 2,000 recipients under 4 minutes.
  */
 
 import type { RecipientRow, EmailTemplate, DeliveryStatus } from '@/lib/types';
@@ -112,46 +119,51 @@ export async function sendPersonalizedBatch(
   const replyToEmail = process.env.SENDGRID_REPLY_TO_EMAIL ?? 'vendors@hatchevent.com';
   const replyToName  = process.env.SENDGRID_REPLY_TO_NAME  ?? '';
 
-  // Interpolate body per recipient server-side — SendGrid's substitutions map
-  // is unreliable with the v3 non-template API, so we resolve tokens here and
-  // send one API call per recipient.
-  const results = await Promise.all(
-    recipients.map(async (r) => {
-      const htmlBody = interpolate(template.htmlBody, r);
-      const textBody = interpolate(template.textBody, r);
+  // Build all per-recipient messages upfront
+  const messages = recipients.map((r) => {
+    const htmlBody = interpolate(template.htmlBody, r);
+    const textBody = interpolate(template.textBody, r);
+    const rawContent = (() => {
+      if (htmlBody.trim() && textBody.trim()) return [{ type: 'text/html', value: htmlBody }, { type: 'text/plain', value: textBody }];
+      if (htmlBody.trim()) return [{ type: 'text/html',  value: htmlBody }];
+      if (textBody.trim()) return [{ type: 'text/plain', value: textBody }];
+      return [{ type: 'text/plain', value: ' ' }];
+    })();
+    return {
+      from: { email: fromEmail, name: fromName },
+      reply_to: { email: replyToEmail, ...(replyToName ? { name: replyToName } : {}) },
+      personalizations: [buildPersonalization(r, batchId, template.subject)],
+      content: rawContent,
+      custom_args: { batch_id: batchId, email: r.EMAIL_ADDRESS },
+      tracking_settings: {
+        click_tracking: { enable: true, enable_text: false },
+        open_tracking:  { enable: true },
+      },
+    };
+  });
 
-      const rawContent = (() => {
-          if (htmlBody.trim() && textBody.trim()) {
-            return [{ type: 'text/html', value: htmlBody }, { type: 'text/plain', value: textBody }];
-          }
-          if (htmlBody.trim()) return [{ type: 'text/html',  value: htmlBody }];
-          if (textBody.trim()) return [{ type: 'text/plain', value: textBody }];
-          return [{ type: 'text/plain', value: ' ' }];
-        })();
+  // Send in sub-batches of 10 with a 1s pause between sub-batches.
+  // 10 concurrent × 60 sub-batches/min = 600 req/min — within Essentials limits.
+  const SUB_BATCH = 10;
+  const results: number[] = [];
 
-      const message = {
-        from: { email: fromEmail, name: fromName },
-        reply_to: { email: replyToEmail, ...(replyToName ? { name: replyToName } : {}) },
-        personalizations: [buildPersonalization(r, batchId, template.subject)],
-        content: rawContent,
-        custom_args: {
-          batch_id: batchId,
-          email:    r.EMAIL_ADDRESS,
-        },
-        tracking_settings: {
-          click_tracking:  { enable: true, enable_text: false },
-          open_tracking:   { enable: true },
-        },
-      };
-
-      console.log(`[sendgrid] sending to ${r.EMAIL_ADDRESS} batchId=${batchId}`);
-      const statusCode = await sendRaw(message);
-      if (statusCode < 200 || statusCode >= 300) {
-        console.error(`[sendgrid] unexpected status ${statusCode} for ${r.EMAIL_ADDRESS}`);
-      }
-      return statusCode;
-    })
-  );
+  for (let i = 0; i < messages.length; i += SUB_BATCH) {
+    const slice = messages.slice(i, i + SUB_BATCH);
+    const statuses = await Promise.all(
+      slice.map(async (msg) => {
+        const statusCode = await sendRaw(msg);
+        if (statusCode < 200 || statusCode >= 300) {
+          console.error(`[sendgrid] unexpected status ${statusCode} for ${(msg.personalizations[0]?.to[0] as { email: string })?.email}`);
+        }
+        return statusCode;
+      })
+    );
+    results.push(...statuses);
+    // Pause between sub-batches (skip after the last one)
+    if (i + SUB_BATCH < messages.length) {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
 
   return {
     statusCode: results.every((s) => s >= 200 && s < 300) ? 202 : 500,
