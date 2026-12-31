@@ -16,9 +16,10 @@ import {
   MenuIcon,
   XIcon,
   SettingsIcon,
+  DatabaseIcon,
 } from 'lucide-react';
 
-export type ActivePage = 'vendors' | 'campaign' | 'dashboard' | 'template-builder' | 'sequences' | 'referrals' | 'settings';
+export type ActivePage = 'vendors' | 'campaign' | 'dashboard' | 'template-builder' | 'sequences' | 'referrals' | 'settings' | 'hatchdb';
 
 interface AppNavProps {
   active: ActivePage;
@@ -38,6 +39,7 @@ const NAV_ITEMS: { key: ActivePage; label: string; icon: React.ReactNode; href?:
   { key: 'sequences',        label: 'Sequences',         icon: <GitBranchIcon className="w-3.5 h-3.5" />,        href: '/sequences' },
   { key: 'referrals',        label: 'Referrals',         icon: <GiftIcon className="w-3.5 h-3.5" />,             href: '/referrals' },
   { key: 'settings',         label: 'Settings',          icon: <SettingsIcon className="w-3.5 h-3.5" />,         href: '/settings' },
+  { key: 'hatchdb',          label: 'HatchEvent DB',     icon: <DatabaseIcon className="w-3.5 h-3.5" />,          href: '/hatchdb' },
 ];
 
 const EXPANDED_W = 248;
