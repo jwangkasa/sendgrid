@@ -6,12 +6,16 @@ import { firebaseAuth as auth } from '@/lib/firebase-client';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { AppNav } from '@/app/components/AppNav';
 import SchemaExplorer from './components/SchemaExplorer';
+import SnapshotDashboard from './components/SnapshotDashboard';
+
+type Tab = 'schema' | 'snapshot';
 
 export default function HatchDbPage() {
   const router                     = useRouter();
   const [idToken,   setIdToken]    = useState<string | null>(null);
   const [userEmail, setUserEmail]  = useState<string | null>(null);
   const [loading,   setLoading]    = useState(true);
+  const [activeTab, setActiveTab]  = useState<Tab>('schema');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -41,16 +45,37 @@ export default function HatchDbPage() {
     <div className="app-shell min-h-screen bg-gray-50 flex flex-col">
       <AppNav active="hatchdb" userEmail={userEmail} onSignOut={handleSignOut} />
       <div className="flex flex-col flex-1 p-6">
-        <div className="mb-4">
-          <h1 className="text-xl font-bold text-gray-900">HatchEvent DB</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Browse the HatchEvent MySQL schema and preview live data.
-          </p>
+        <div className="mb-4 flex items-end justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">HatchEvent DB</h1>
+            <p className="text-sm text-gray-500 mt-0.5">
+              Browse schema, preview live data, and audit data quality.
+            </p>
+          </div>
+          {/* Tab switcher */}
+          <div className="flex gap-1 bg-gray-200 p-1 rounded-lg text-sm">
+            {(['schema', 'snapshot'] as Tab[]).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-4 py-1.5 rounded-md font-medium capitalize transition-colors ${
+                  activeTab === tab
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {tab === 'schema' ? 'Schema Explorer' : 'Data Snapshot'}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="panel flex-1 overflow-hidden">
-          <SchemaExplorer idToken={idToken} />
+          {activeTab === 'schema'
+            ? <SchemaExplorer idToken={idToken} />
+            : <SnapshotDashboard idToken={idToken} />}
         </div>
       </div>
     </div>
   );
 }
+
