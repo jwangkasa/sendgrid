@@ -20,7 +20,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAuth, AuthError } from '@/lib/auth-middleware';
-import { transaction } from '@/lib/db';
+import { transaction, execute } from '@/lib/db';
 import { sendPersonalizedBatch } from '@/lib/sendgrid';
 import { getAdminFirestore } from '@/lib/firebase-admin';
 import type { DispatchResponseBody, RecipientRow, CampaignDoc, CampaignRecipientDoc } from '@/lib/types';
@@ -51,14 +51,18 @@ const DispatchBodySchema = z.object({
     .array(RecipientSchema)
     .min(1, 'At least one recipient is required')
     .max(100_000, 'Maximum 100,000 recipients per dispatch'),
-  template:   TemplateSchema,
-  batchId:    z.string().min(1).max(50),
+  template:    TemplateSchema,
+  batchId:     z.string().min(1).max(50),
+  contactType: z.enum(['Vendor', 'Event Organizer']),
 });
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SG_CHUNK_SIZE         = 1000;  // SendGrid Personalizations ceiling
-const SG_CONCURRENCY_LIMIT  = 5;     // Max simultaneous SendGrid HTTP calls
+// Keep concurrency low to avoid bursting SendGrid's per-second rate limit.
+// Free plan: ~100/day; Essentials: varies. At 3 concurrent calls with a small
+// inter-chunk delay we stay well within typical plan throttles.
+const SG_CONCURRENCY_LIMIT  = 3;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -82,6 +86,9 @@ async function pLimit<T>(
     while (index < tasks.length) {
       const current = index++;
       results[current] = await tasks[current]!();
+      // Small delay between sends to stay within SendGrid's per-second rate limit.
+      // 100 ms * 3 workers ≈ 30 req/s max — safe for all paid plans.
+      if (index < tasks.length) await new Promise((r) => setTimeout(r, 100));
     }
   }
 
@@ -243,7 +250,58 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     console.error('[dispatch] Firestore write error:', err);
   }
 
-  // ── 7. Response ─────────────────────────────────────────────────────────────
+  // ── 7. CRM upsert + campaign history (non-fatal) ────────────────────────────
+  type CrmStatus = 'success' | 'partial' | 'failed';
+  try {
+    const crmStatus: CrmStatus = sendgridError
+      ? 'failed'
+      : totalAccepted < recipients.length ? 'partial' : 'success';
+    const source = recipients.some((r) => (r as RecipientRow)['Title'] !== undefined)
+      ? 'vendor_db'
+      : 'excel';
+
+    for (const r of recipients as RecipientRow[]) {
+      const id = uuidv4();
+      await execute(
+        `MERGE INTO "HATCH"."CRM_CONTACTS" AS T
+         USING (SELECT ? AS "EMAIL" FROM DUMMY) AS S ON T."EMAIL" = S."EMAIL"
+         WHEN MATCHED THEN UPDATE SET
+           "FIRST_NAME"   = ?,
+           "LAST_NAME"    = ?,
+           "COMPANY"      = ?,
+           "PHONE"        = ?,
+           "COMMENTS"     = ?,
+           "CONTACT_TYPE" = ?,
+           "SOURCE"       = ?,
+           "UPDATED_AT"   = ?
+         WHEN NOT MATCHED THEN INSERT (
+           "ID", "EMAIL", "FIRST_NAME", "LAST_NAME", "COMPANY",
+           "PHONE", "COMMENTS", "CONTACT_TYPE", "SOURCE", "CREATED_AT", "UPDATED_AT"
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          r.EMAIL_ADDRESS,
+          r.FIRST_NAME || null, r.LAST_NAME || null, r.COMPANY || null,
+          r.PHONE_NUMBER || null, r.COMMENTS || null, body.contactType, source, now,
+          id, r.EMAIL_ADDRESS, r.FIRST_NAME || null, r.LAST_NAME || null,
+          r.COMPANY || null, r.PHONE_NUMBER || null, r.COMMENTS || null,
+          body.contactType, source, now, now,
+        ]
+      );
+    }
+
+    for (const r of recipients as RecipientRow[]) {
+      await execute(
+        `INSERT INTO "HATCH"."CRM_CAMPAIGN_HISTORY"
+           ("ID", "CONTACT_EMAIL", "BATCH_ID", "CAMPAIGN_NAME", "CONTACT_TYPE", "SENT_AT", "STATUS")
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [uuidv4(), r.EMAIL_ADDRESS, batchId, campaignName, body.contactType, now, crmStatus]
+      );
+    }
+  } catch (crmErr) {
+    console.error('[dispatch] CRM persistence error (non-fatal):', crmErr);
+  }
+
+  // ── 8. Response ─────────────────────────────────────────────────────────────
   if (sendgridError) {
     return NextResponse.json(
       {

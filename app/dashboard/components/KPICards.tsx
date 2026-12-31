@@ -8,6 +8,7 @@ import {
   MousePointerClickIcon,
   XCircleIcon,
   AlertTriangleIcon,
+  InfoIcon,
 } from 'lucide-react';
 
 // ─── Animated counter (CSS transition on number display) ─────────────────────
@@ -29,12 +30,32 @@ function StatBar({ value, color }: StatBarProps) {
   );
 }
 
+// ─── Inline tooltip ───────────────────────────────────────────────────────────
+
+function InfoTooltip({ text }: { text: string }) {
+  return (
+    <span className="relative group inline-flex items-center ml-1">
+      <InfoIcon className="w-3 h-3 text-gray-300 group-hover:text-gray-500 cursor-help transition-colors" />
+      <span
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-full mb-2
+                   w-56 rounded-lg bg-gray-900 text-white text-[11px] leading-relaxed px-3 py-2
+                   opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50 shadow-lg"
+      >
+        {text}
+        <span className="absolute left-1/2 -translate-x-1/2 top-full w-0 h-0
+                         border-l-4 border-r-4 border-t-4
+                         border-l-transparent border-r-transparent border-t-gray-900" />
+      </span>
+    </span>
+  );
+}
+
 // ─── Single KPI card ──────────────────────────────────────────────────────────
 
 interface KPICardProps {
   label:       string;
   value:       string | number;
-  subValue?:   string;
+  subValue?:   React.ReactNode;
   Icon:        React.ElementType;
   iconColor:   string;   // Tailwind text class
   iconBg:      string;   // Tailwind bg class
@@ -65,7 +86,7 @@ function KPICard({
             {typeof value === 'number' ? value.toLocaleString() : value}
           </p>
           {subValue && (
-            <p className="text-xs text-gray-400 font-medium">{subValue}</p>
+            <p className="text-xs text-gray-400 font-medium flex items-center">{subValue}</p>
           )}
         </div>
         <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${iconBg}`}>
@@ -94,19 +115,33 @@ export function KPICards({ metrics }: KPICardsProps) {
     bounced,
     dropped,
     failed,
+    pending,
+    processed,
     deliveryRate,
     openRate,
     clickRate,
   } = metrics;
 
   const negativeTotal = bounced + dropped + failed;
+  const queuedOnly    = pending - processed;
+
+  const pendingSubValue = (
+    <>
+      {pending.toLocaleString()} pending
+      <InfoTooltip text={
+        processed > 0
+          ? `${processed.toLocaleString()} accepted by SendGrid and in transit. ${queuedOnly > 0 ? `${queuedOnly.toLocaleString()} not yet picked up.` : ''} Status updates arrive via webhook and auto-refresh every 3s.`
+          : 'Emails are recorded and queued. SendGrid will pick them up shortly — status updates arrive via webhook and refresh automatically every 3s.'
+      } />
+    </>
+  );
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
       <KPICard
         label="Total Dispatched"
         value={total}
-        subValue={`${metrics.pending.toLocaleString()} pending`}
+        subValue={pendingSubValue}
         Icon={SendIcon}
         iconColor="text-brand-600"
         iconBg="bg-brand-50"

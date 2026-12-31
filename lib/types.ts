@@ -71,6 +71,7 @@ export interface DispatchRequestBody {
   recipients:   RecipientRow[];
   template:     EmailTemplate;
   batchId:      string;
+  contactType:  'Vendor' | 'Event Organizer';
 }
 
 // ─── Firestore campaign document ──────────────────────────────────────────────
@@ -138,6 +139,8 @@ export interface MetricsResponseBody {
   dropped: number;
   failed: number;
   pending: number;
+  /** Rows accepted by SendGrid and in-flight (Processed status) — subset of pending */
+  processed: number;
   deliveryRate: number;   // 0–100
   openRate: number;       // 0–100
   clickRate: number;      // 0–100
@@ -278,4 +281,48 @@ export interface SequenceAuditLog {
   errors: number;
   opens: number;
   clicks: number;
+}
+
+// ─── CRM types ────────────────────────────────────────────────────────────────
+
+export type ContactType = 'Vendor' | 'Event Organizer';
+
+export interface CrmContact {
+  ID: string;
+  EMAIL: string;
+  FIRST_NAME: string | null;
+  LAST_NAME: string | null;
+  COMPANY: string | null;
+  PHONE: string | null;
+  COMMENTS: string | null;
+  CONTACT_TYPE: ContactType;
+  SOURCE: string | null;
+  CREATED_AT: string;
+  UPDATED_AT: string;
+}
+
+export interface CrmCampaignHistory {
+  ID: string;
+  CONTACT_EMAIL: string;
+  BATCH_ID: string;
+  CAMPAIGN_NAME: string;
+  CONTACT_TYPE: ContactType;
+  SENT_AT: string;
+  STATUS: 'success' | 'partial' | 'failed';
+}
+
+export interface CrmCustomFieldDef {
+  ID: string;
+  TABLE_NAME: string;
+  FIELD_LABEL: string;
+  FIELD_TYPE: 'String' | 'Number' | 'Boolean' | 'Date' | 'Image';
+  DDL_CONSTRAINT: string | null;
+  DEFAULT_VALUE: string | null;
+  DESCRIPTION: string | null;
+  DEPENDENCY: string | null;
+  AI_ACCESS: 'AI Read Only' | 'AI Read/Write' | 'Hidden';
+  VISIBILITY: 'All Roles' | 'Admin Only';
+  FIELD_ORDER: number;
+  IS_LOCKED: boolean;
+  CREATED_AT: string;
 }

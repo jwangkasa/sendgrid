@@ -15,9 +15,10 @@ import {
   PanelLeftOpenIcon,
   MenuIcon,
   XIcon,
+  SettingsIcon,
 } from 'lucide-react';
 
-export type ActivePage = 'vendors' | 'campaign' | 'dashboard' | 'template-builder' | 'sequences' | 'referrals';
+export type ActivePage = 'vendors' | 'campaign' | 'dashboard' | 'template-builder' | 'sequences' | 'referrals' | 'settings';
 
 interface AppNavProps {
   active: ActivePage;
@@ -30,12 +31,13 @@ interface AppNavProps {
 }
 
 const NAV_ITEMS: { key: ActivePage; label: string; icon: React.ReactNode; href?: string }[] = [
-  { key: 'vendors',          label: 'Vendor Campaign',  icon: <BuildingIcon className="w-4 h-4" />,            href: '/vendors' },
-  { key: 'campaign',         label: 'New Campaign',     icon: <MailPlusIcon className="w-4 h-4" />,             href: '/campaign' },
-  { key: 'dashboard',        label: 'Dashboard',        icon: <LayoutDashboardIcon className="w-4 h-4" />,      href: '/dashboard' },
-  { key: 'template-builder', label: 'Template Builder', icon: <PaintbrushIcon className="w-4 h-4" /> },
-  { key: 'sequences',        label: 'Sequences',        icon: <GitBranchIcon className="w-4 h-4" />,            href: '/sequences' },
-  { key: 'referrals',        label: 'Referrals',        icon: <GiftIcon className="w-4 h-4" />,                 href: '/referrals' },
+  { key: 'vendors',          label: 'Vendor Campaign',   icon: <BuildingIcon className="w-3.5 h-3.5" />,         href: '/vendors' },
+  { key: 'campaign',         label: 'New Campaign',      icon: <MailPlusIcon className="w-3.5 h-3.5" />,         href: '/campaign' },
+  { key: 'dashboard',        label: 'Dashboard',         icon: <LayoutDashboardIcon className="w-3.5 h-3.5" />,  href: '/dashboard' },
+  { key: 'template-builder', label: 'Template Builder',  icon: <PaintbrushIcon className="w-3.5 h-3.5" /> },
+  { key: 'sequences',        label: 'Sequences',         icon: <GitBranchIcon className="w-3.5 h-3.5" />,        href: '/sequences' },
+  { key: 'referrals',        label: 'Referrals',         icon: <GiftIcon className="w-3.5 h-3.5" />,             href: '/referrals' },
+  { key: 'settings',         label: 'Settings',          icon: <SettingsIcon className="w-3.5 h-3.5" />,         href: '/settings' },
 ];
 
 const EXPANDED_W = 248;

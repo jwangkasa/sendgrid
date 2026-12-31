@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { read as xlsxRead, utils as xlsxUtils } from 'xlsx';
-import type { RecipientRow } from '@/lib/types';
+import type { RecipientRow, ContactType } from '@/lib/types';
 import {
   UploadCloudIcon,
   FileSpreadsheetIcon,
@@ -122,10 +122,12 @@ function parseSheet(buffer: ArrayBuffer, fileName: string): ParseResult {
 }
 
 interface StepIngestionProps {
-  onComplete: (rows: RecipientRow[], fileName: string) => void;
+  contactType:          ContactType | '';
+  onContactTypeChange:  (t: ContactType) => void;
+  onComplete:           (rows: RecipientRow[], fileName: string, contactType: ContactType) => void;
 }
 
-export function StepIngestion({ onComplete }: StepIngestionProps) {
+export function StepIngestion({ contactType, onContactTypeChange, onComplete }: StepIngestionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [isDragging, setIsDragging]     = useState(false);
@@ -192,6 +194,31 @@ export function StepIngestion({ onComplete }: StepIngestionProps) {
             Drop an <code className="text-brand-600">.xlsx</code> file. Required column:{' '}
             <code className="text-brand-600">EMAIL_ADDRESS</code>.
           </p>
+        </div>
+
+        {/* Contact type toggle */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-gray-700">Contact Type</span>
+            <span className="text-red-500 text-xs">*</span>
+          </div>
+          <p className="text-[11px] text-gray-400 -mt-1">Required to categorise contacts in CRM</p>
+          <div className="flex items-center gap-0 rounded-lg border border-gray-300 overflow-hidden w-fit">
+            {(['Vendor', 'Event Organizer'] as ContactType[]).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => onContactTypeChange(type)}
+                className={`px-4 py-2 text-xs font-medium transition-colors ${
+                  contactType === type
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-white text-gray-600 hover:bg-gray-50'
+                } ${type === 'Vendor' ? 'border-r border-gray-300' : ''}`}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Drop zone */}
@@ -362,10 +389,15 @@ export function StepIngestion({ onComplete }: StepIngestionProps) {
             {/* CTA */}
             <div className="flex justify-end pt-2">
               <button
-                onClick={() => onComplete(preview.rows, preview.fileName)}
+                onClick={() => {
+                  if (contactType) onComplete(preview.rows, preview.fileName, contactType);
+                }}
+                disabled={!contactType}
+                title={!contactType ? 'Select a Contact Type above before continuing' : undefined}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-lg
-                           bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium
-                           transition-colors duration-150 shadow-sm"
+                           bg-brand-600 hover:bg-brand-500 disabled:bg-gray-200 disabled:text-gray-400
+                           text-white text-sm font-medium
+                           transition-colors duration-150 shadow-sm disabled:cursor-not-allowed"
               >
                 Continue to Template
                 <ChevronRightIcon className="w-4 h-4" />

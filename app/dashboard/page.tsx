@@ -456,6 +456,22 @@ function DashboardContent() {
             {/* KPI cards */}
             {isLoading && !data ? <SkeletonCards /> : data ? <KPICards metrics={data} /> : null}
 
+            {/* High-pending delivery health banner */}
+            {data && data.total > 0 && data.pending / data.total > 0.3 && (
+              <div className="flex items-start gap-3 p-4 rounded-lg bg-sky-50 border border-sky-200">
+                <svg className="w-4 h-4 text-sky-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div className="text-xs text-sky-800">
+                  <span className="font-semibold">
+                    {data.pending.toLocaleString()} recipients still in transit.
+                  </span>{' '}
+                  Emails are queued with SendGrid — status updates arrive via webhook and refresh every 3s automatically.
+                  If this count stays high after 10 minutes, check that your SendGrid sender domain is verified and your plan hasn&apos;t reached its daily sending limit.
+                </div>
+              </div>
+            )}
+
             {/* Status bar */}
             {data && data.total > 0 && (
               <div className="flex flex-col gap-2">

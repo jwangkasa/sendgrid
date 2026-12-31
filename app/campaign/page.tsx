@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import type { WizardStep, EmailTemplate, RecipientRow } from '@/lib/types';
+import type { WizardStep, EmailTemplate, RecipientRow, ContactType } from '@/lib/types';
 import { WizardNav } from './components/WizardNav';
 import { StepIngestion } from './components/StepIngestion';
 import { StepTemplateComposer } from './components/StepTemplateComposer';
@@ -32,18 +32,19 @@ export default function CampaignPage() {
   const [builderOpen, setBuilderOpen]       = useState(false);
   const [builderCopied, setBuilderCopied]   = useState(false);
 
-  const { recipients, fileName, setRecipients, count } = useRecipients();
+  const { recipients, fileName, contactType, setRecipients, setContactType, count } = useRecipients();
 
   // All hooks must be declared before any conditional returns
   const markCompleted = useCallback((step: WizardStep) => {
     setCompletedSteps((prev) => new Set([...prev, step]));
   }, []);
 
-  const handleIngestComplete = useCallback((rows: RecipientRow[], name: string) => {
+  const handleIngestComplete = useCallback((rows: RecipientRow[], name: string, type: ContactType) => {
     setRecipients(rows, name);
+    setContactType(type);
     setCompletedSteps((prev) => new Set([...prev, 'ingestion' as WizardStep]));
     setCurrentStep('compose');
-  }, [setRecipients]);
+  }, [setRecipients, setContactType]);
 
   const handleTemplateComplete = useCallback((tpl: EmailTemplate) => {
     setTemplate(tpl);
@@ -64,7 +65,7 @@ export default function CampaignPage() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${idToken}`,
           },
-          body: JSON.stringify({ campaignName, recipients, template, batchId }),
+          body: JSON.stringify({ campaignName, recipients, template, batchId, contactType }),
         });
 
         if (!res.ok) {
@@ -206,7 +207,11 @@ export default function CampaignPage() {
         {/* Step content */}
         <div className="animate-slide-up">
           {currentStep === 'ingestion' && (
-            <StepIngestion onComplete={handleIngestComplete} />
+            <StepIngestion
+              contactType={contactType}
+              onContactTypeChange={setContactType}
+              onComplete={handleIngestComplete}
+            />
           )}
           {currentStep === 'compose' && (
             <StepTemplateComposer

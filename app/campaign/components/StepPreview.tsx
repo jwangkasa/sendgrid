@@ -14,6 +14,8 @@ import {
   AlertCircleIcon,
   CheckCircle2Icon,
   LoaderIcon,
+  InfoIcon,
+  ChevronDownIcon,
 } from 'lucide-react';
 
 // ─── Token interpolation engine ───────────────────────────────────────────────
@@ -35,6 +37,68 @@ function missingTokens(template: string, row: RecipientRow): string[] {
     }
   }
   return missing;
+}
+
+// ─── Marketer best practice panel ────────────────────────────────────────────
+
+function SendingGuidancePanel({ recipientCount }: { recipientCount: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const isHighVolume = recipientCount > 400;
+
+  return (
+    <div className={`rounded-lg border text-xs ${isHighVolume ? 'bg-amber-50 border-amber-200' : 'bg-sky-50 border-sky-200'}`}>
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left"
+      >
+        <span className={`flex items-center gap-2 font-semibold ${isHighVolume ? 'text-amber-800' : 'text-sky-800'}`}>
+          <InfoIcon className="w-3.5 h-3.5 flex-shrink-0" />
+          {isHighVolume
+            ? `Heads up: ${recipientCount.toLocaleString()} recipients may hit your SendGrid plan limit`
+            : 'SendGrid sending tips for marketers'}
+        </span>
+        <ChevronDownIcon className={`w-3.5 h-3.5 flex-shrink-0 transition-transform ${expanded ? 'rotate-180' : ''} ${isHighVolume ? 'text-amber-500' : 'text-sky-400'}`} />
+      </button>
+
+      {expanded && (
+        <div className={`px-4 pb-4 flex flex-col gap-3 ${isHighVolume ? 'text-amber-800' : 'text-sky-800'}`}>
+          {isHighVolume && (
+            <div className="flex items-start gap-2 p-3 rounded-md bg-amber-100 border border-amber-300">
+              <AlertCircleIcon className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                <span className="font-semibold">SendGrid free plan</span> allows ~100 emails/day.
+                The <span className="font-semibold">Essentials plan</span> supports higher volumes but has per-minute rate limits.
+                If your campaign exceeds your plan&apos;s daily limit, the excess will be dropped by SendGrid — you&apos;ll see those as &ldquo;Dropped&rdquo; in the dashboard.
+              </span>
+            </div>
+          )}
+
+          <ul className="flex flex-col gap-2 list-none">
+            <li className="flex items-start gap-2">
+              <span className="font-bold text-base leading-none mt-0.5">·</span>
+              <span><span className="font-semibold">Check your plan limit</span> in your SendGrid account under Settings → Plan &amp; Billing before large sends.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-bold text-base leading-none mt-0.5">·</span>
+              <span><span className="font-semibold">Split large lists:</span> for lists over 1,000 contacts on Essentials, consider splitting into separate campaigns sent on different days.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-bold text-base leading-none mt-0.5">·</span>
+              <span><span className="font-semibold">Verify your sender domain</span> in SendGrid (Domain Authentication) — unverified senders are more likely to be deferred or dropped.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-bold text-base leading-none mt-0.5">·</span>
+              <span><span className="font-semibold">Warm up new domains</span> gradually — start with 50–100/day, then double weekly to build sender reputation.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="font-bold text-base leading-none mt-0.5">·</span>
+              <span><span className="font-semibold">Pending emails are normal</span> — after sending, emails show as &ldquo;Pending&rdquo; until SendGrid fires delivery events back (usually within minutes).</span>
+            </li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ─── Sandboxed preview iframe ─────────────────────────────────────────────────
@@ -218,6 +282,9 @@ export function StepPreview({
           )}
         </div>
       </div>
+
+      {/* Marketer best practice / sending guidance */}
+      <SendingGuidancePanel recipientCount={totalRows} />
 
       {/* Row navigator + preview */}
       <div className="panel overflow-hidden">

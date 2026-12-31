@@ -130,9 +130,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const bounced   = counts['Bounced'] ?? 0;
   const dropped   = counts['Dropped'] ?? 0;
   const failed    = counts['Failed']  ?? 0;
+  const processed = counts['Processed'] ?? 0;
   const pending   = (counts['Pending']   ?? 0) +
                     (counts['Queued']    ?? 0) +
-                    (counts['Processed'] ?? 0);
+                    processed;
 
   const rate = (num: number, denom: number): number =>
     denom === 0 ? 0 : Math.round((num / denom) * 10000) / 100;
@@ -147,6 +148,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     dropped,
     failed,
     pending,
+    processed,
     deliveryRate: rate(delivered, total),
     openRate:     rate(opened, delivered),
     clickRate:    rate(clicked, delivered),
