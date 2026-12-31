@@ -5,7 +5,7 @@ import { z } from 'zod';
 const FIELD_TYPE_TO_DDL: Record<string, string> = {
   String:  'NVARCHAR(500)',
   Number:  'DECIMAL(18,4)',
-  Boolean: 'BOOLEAN',
+  Boolean: 'TINYINT',
   Date:    'TIMESTAMP',
   Image:   'NCLOB',
 };

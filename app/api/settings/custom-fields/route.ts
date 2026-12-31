@@ -8,7 +8,7 @@ import type { CrmCustomFieldDef } from '@/lib/types';
 const FIELD_TYPE_TO_DDL: Record<string, string> = {
   String:  'NVARCHAR(500)',
   Number:  'DECIMAL(18,4)',
-  Boolean: 'BOOLEAN',
+  Boolean: 'TINYINT',
   Date:    'TIMESTAMP',
   Image:   'NCLOB',
 };
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       `INSERT INTO "HATCH"."CRM_CUSTOM_FIELD_DEFS"
          ("ID","TABLE_NAME","FIELD_LABEL","FIELD_TYPE","DDL_CONSTRAINT","DEFAULT_VALUE",
           "DESCRIPTION","DEPENDENCY","AI_ACCESS","VISIBILITY","FIELD_ORDER","IS_LOCKED","CREATED_AT")
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,TRUE,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)`,
       [id, body.tableName, body.fieldLabel, body.fieldType,
        body.ddlConstraint || null, body.defaultValue || null,
        body.description || null, body.dependency || null,
