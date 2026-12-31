@@ -22,11 +22,11 @@ export interface ColProfile {
   type:          string;
   key:           string;
   nullCount:     number;
-  nullPct:       number;    // 0-100
+  nullPct:       number;
   distinctCount: number | null;
   minVal:        string | null;
   maxVal:        string | null;
-  anomalies:     string[];  // human-readable flags
+  anomalies:     string[];
 }
 
 export interface TableProfile {
@@ -34,11 +34,11 @@ export interface TableProfile {
   domain:       string;
   rowCount:     number;
   colCount:     number;
-  dupePkCount:  number;    // rows sharing a PK value
-  staleCount:   number;    // rows with updated_at > 2 years ago
-  emptyStrCols: string[];  // columns that are 100% empty string
+  dupePkCount:  number;
+  staleCount:   number;
+  emptyStrCols: string[];
   columns:      ColProfile[];
-  anomalies:    string[];  // table-level flags
+  anomalies:    string[];
   profiledAt:   string;
 }
 
@@ -56,7 +56,7 @@ function parseFirstRow(html: string): string[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
     cells.push(m[1]!.replace(/<[^>]+>/g, '').trim());
-    if (cells.length >= 20) break; // safety
+    if (cells.length >= 20) break;
   }
   return cells;
 }
@@ -82,64 +82,46 @@ async function profileTable(
   const profiledAt = new Date().toISOString().replace('T', ' ').replace('Z', '');
   const domain = getTableDomain(tableName);
 
-  // 1. Column metadata
   const cols = await fetchTableColumns(session, token, db, tableName);
 
-  // 2. Row count
-  const rowCountRaw = await scalarSql(session, token, db,
-    `SELECT COUNT(*) FROM \`${tableName}\``);
+  const rowCountRaw = await scalarSql(session, token, db, `SELECT COUNT(*) FROM \`${tableName}\``);
   const rowCount = parseInt(rowCountRaw ?? '0', 10);
 
-  // 3. Duplicate PK check (only if single-column PK exists)
   const pkCol = cols.find((c) => c.key === 'PRI');
   let dupePkCount = 0;
   if (pkCol && rowCount > 0) {
     const dupeRaw = await scalarSql(session, token, db,
-      `SELECT COUNT(*) FROM (
-         SELECT \`${pkCol.name}\` FROM \`${tableName}\`
-         GROUP BY \`${pkCol.name}\` HAVING COUNT(*) > 1
-       ) AS _d`);
+      `SELECT COUNT(*) FROM (SELECT \`${pkCol.name}\` FROM \`${tableName}\` GROUP BY \`${pkCol.name}\` HAVING COUNT(*) > 1) AS _d`);
     dupePkCount = parseInt(dupeRaw ?? '0', 10);
   }
 
-  // 4. Stale rows — updated_at older than 2 years
   const hasUpdatedAt = cols.some((c) => c.name === 'updated_at');
   let staleCount = 0;
   if (hasUpdatedAt && rowCount > 0) {
     const staleRaw = await scalarSql(session, token, db,
-      `SELECT COUNT(*) FROM \`${tableName}\`
-       WHERE \`updated_at\` < DATE_SUB(NOW(), INTERVAL 2 YEAR)`);
+      `SELECT COUNT(*) FROM \`${tableName}\` WHERE \`updated_at\` < DATE_SUB(NOW(), INTERVAL 2 YEAR)`);
     staleCount = parseInt(staleRaw ?? '0', 10);
   }
 
-  // 5. Per-column null counts — batch up to 15 columns per query
   const nullCounts: Record<string, number> = {};
   const BATCH = 15;
   for (let i = 0; i < cols.length; i += BATCH) {
     const slice = cols.slice(i, i + BATCH);
-    if (rowCount === 0) {
-      slice.forEach((c) => { nullCounts[c.name] = 0; });
-      continue;
-    }
+    if (rowCount === 0) { slice.forEach((c) => { nullCounts[c.name] = 0; }); continue; }
     const selectParts = slice
       .map((c, j) => `SUM(CASE WHEN \`${c.name}\` IS NULL THEN 1 ELSE 0 END) AS _n${j}`)
       .join(', ');
-    const html = await runSql(session, token, db,
-      `SELECT ${selectParts} FROM \`${tableName}\``);
+    const html = await runSql(session, token, db, `SELECT ${selectParts} FROM \`${tableName}\``);
     const cells = parseFirstRow(html);
-    slice.forEach((c, j) => {
-      nullCounts[c.name] = parseInt(cells[j] ?? '0', 10);
-    });
+    slice.forEach((c, j) => { nullCounts[c.name] = parseInt(cells[j] ?? '0', 10); });
   }
 
-  // 6. Distinct counts for low-cardinality columns (≤ 50 distinct per quick check)
-  //    and min/max for date/numeric columns
   const colProfiles: ColProfile[] = [];
   const emptyStrCols: string[] = [];
 
   for (const col of cols) {
-    const nullCount  = nullCounts[col.name] ?? 0;
-    const nullPct    = rowCount > 0 ? Math.round((nullCount / rowCount) * 1000) / 10 : 0;
+    const nullCount = nullCounts[col.name] ?? 0;
+    const nullPct   = rowCount > 0 ? Math.round((nullCount / rowCount) * 1000) / 10 : 0;
     const anomalies: string[] = [];
 
     let minVal: string | null = null;
@@ -159,62 +141,33 @@ async function profileTable(
       }
 
       if (isText && rowCount < 100000) {
-        // Count rows where col = '' (empty string)
         const emptyRaw = await scalarSql(session, token, db,
           `SELECT COUNT(*) FROM \`${tableName}\` WHERE \`${col.name}\` = ''`);
         const emptyCount = parseInt(emptyRaw ?? '0', 10);
         if (emptyCount === rowCount && rowCount > 0) emptyStrCols.push(col.name);
-        if (emptyCount > 0 && emptyCount < rowCount) {
-          anomalies.push(`${emptyCount} empty strings`);
-        }
+        if (emptyCount > 0 && emptyCount < rowCount) anomalies.push(`${emptyCount} empty strings`);
       }
     }
 
-    // Flag high-null columns
     if (nullPct >= 80 && rowCount > 10) anomalies.push(`${nullPct}% null`);
-    // Flag 100% null
     if (nullCount === rowCount && rowCount > 0) anomalies.push('all null');
 
-    colProfiles.push({
-      name:          col.name,
-      type:          col.type,
-      key:           col.key,
-      nullCount,
-      nullPct,
-      distinctCount: null,
-      minVal,
-      maxVal,
-      anomalies,
-    });
+    colProfiles.push({ name: col.name, type: col.type, key: col.key, nullCount, nullPct, distinctCount: null, minVal, maxVal, anomalies });
   }
 
-  // Table-level anomalies
   const tableAnomalies: string[] = [];
-  if (rowCount === 0)         tableAnomalies.push('empty table');
-  if (dupePkCount > 0)        tableAnomalies.push(`${dupePkCount} duplicate PKs`);
-  if (staleCount > rowCount * 0.5 && rowCount > 0)
-                              tableAnomalies.push(`${staleCount} stale rows (>2yr)`);
-  if (!pkCol)                 tableAnomalies.push('no primary key');
-  if (!hasUpdatedAt)          tableAnomalies.push('no updated_at column');
-
+  if (rowCount === 0)        tableAnomalies.push('empty table');
+  if (dupePkCount > 0)       tableAnomalies.push(`${dupePkCount} duplicate PKs`);
+  if (staleCount > rowCount * 0.5 && rowCount > 0) tableAnomalies.push(`${staleCount} stale rows (>2yr)`);
+  if (!pkCol)                tableAnomalies.push('no primary key');
+  if (!hasUpdatedAt)         tableAnomalies.push('no updated_at column');
   const highNullCols = colProfiles.filter((c) => c.nullPct >= 80 && rowCount > 10);
   if (highNullCols.length > 3) tableAnomalies.push(`${highNullCols.length} high-null cols`);
 
-  return {
-    tableName,
-    domain,
-    rowCount,
-    colCount: cols.length,
-    dupePkCount,
-    staleCount,
-    emptyStrCols,
-    columns:   colProfiles,
-    anomalies: tableAnomalies,
-    profiledAt,
-  };
+  return { tableName, domain, rowCount, colCount: cols.length, dupePkCount, staleCount, emptyStrCols, columns: colProfiles, anomalies: tableAnomalies, profiledAt };
 }
 
-// ─── Cache row type ───────────────────────────────────────────────────────────
+// ─── HANA row types ───────────────────────────────────────────────────────────
 
 interface ProfileCacheRow {
   TABLE_NAME:   string;
@@ -222,23 +175,37 @@ interface ProfileCacheRow {
   PROFILED_AT:  string;
 }
 
-// ─── POST — run a fresh profile and cache it ──────────────────────────────────
+interface RunRow {
+  RUN_ID:      string;
+  STARTED_AT:  string;
+  TABLE_COUNT: number;
+  TOTAL_ROWS:  number;
+}
+
+// ─── POST — run a fresh snapshot, write cache + history ───────────────────────
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const authErr = await authOrError(req);
   if (authErr) return authErr;
 
   const body = await req.json().catch(() => ({})) as { db?: string; tables?: string[] };
-  const db          = body.db ?? DEFAULT_DB;
-  const targetTables = body.tables; // optional: profile only these tables
+  const db           = body.db ?? DEFAULT_DB;
+  const targetTables = body.tables;
 
   try {
     const { session, token } = await createPmaSession();
     const allTables = targetTables ?? (await listTables(session, token, db));
+    if (allTables.length === 0) return NextResponse.json({ error: 'No tables found' }, { status: 502 });
 
-    if (allTables.length === 0) {
-      return NextResponse.json({ error: 'No tables found' }, { status: 502 });
-    }
+    const runId    = randomUUID();
+    const startedAt = new Date().toISOString().replace('T', ' ').replace('Z', '');
+
+    // Record the run header immediately so the row exists even if profiling is partial
+    await execute(
+      `INSERT INTO "HATCH"."HATCHDB_SNAPSHOT_RUNS" ("RUN_ID","DB_NAME","STARTED_AT","TABLE_COUNT","TOTAL_ROWS")
+       VALUES (?,?,?,?,?)`,
+      [runId, db, startedAt, 0, 0]
+    );
 
     const profiles: TableProfile[] = [];
     for (const tableName of allTables) {
@@ -246,53 +213,97 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         const p = await profileTable(session, token, db, tableName);
         profiles.push(p);
 
-        // Persist to HANA
+        // Update latest cache (overwrite)
         await execute(
           `DELETE FROM "HATCH"."HATCHDB_PROFILE_CACHE" WHERE "DB_NAME" = ? AND "TABLE_NAME" = ?`,
           [db, tableName]
         );
         await execute(
-          `INSERT INTO "HATCH"."HATCHDB_PROFILE_CACHE"
-             ("ID","DB_NAME","TABLE_NAME","PROFILE_JSON","PROFILED_AT")
+          `INSERT INTO "HATCH"."HATCHDB_PROFILE_CACHE" ("ID","DB_NAME","TABLE_NAME","PROFILE_JSON","PROFILED_AT")
            VALUES (?,?,?,?,?)`,
           [randomUUID(), db, tableName, JSON.stringify(p), p.profiledAt]
+        );
+
+        // Append to immutable history
+        await execute(
+          `INSERT INTO "HATCH"."HATCHDB_PROFILE_HISTORY" ("ID","RUN_ID","DB_NAME","TABLE_NAME","PROFILE_JSON","PROFILED_AT")
+           VALUES (?,?,?,?,?,?)`,
+          [randomUUID(), runId, db, tableName, JSON.stringify(p), p.profiledAt]
         );
       } catch {
         // skip failing tables
       }
     }
 
-    return NextResponse.json({ ok: true, db, tableCount: profiles.length, profiles });
+    // Update run header with final counts
+    const totalRows = profiles.reduce((s, p) => s + p.rowCount, 0);
+    await execute(
+      `UPDATE "HATCH"."HATCHDB_SNAPSHOT_RUNS" SET "TABLE_COUNT" = ?, "TOTAL_ROWS" = ? WHERE "RUN_ID" = ?`,
+      [profiles.length, totalRows, runId]
+    );
+
+    return NextResponse.json({ ok: true, db, runId, tableCount: profiles.length, totalRows, profiles });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
 
-// ─── GET — read cached profiles ───────────────────────────────────────────────
+// ─── GET — read a snapshot (latest cache or specific historical run) ──────────
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const authErr = await authOrError(req);
   if (authErr) return authErr;
 
   const { searchParams } = new URL(req.url);
-  const db = searchParams.get('db') ?? DEFAULT_DB;
+  const db    = searchParams.get('db')    ?? DEFAULT_DB;
+  const runId = searchParams.get('runId');  // if set, read from history; else latest cache
 
   try {
-    const { rows } = await query<ProfileCacheRow>(
-      `SELECT "TABLE_NAME","PROFILE_JSON","PROFILED_AT"
-       FROM "HATCH"."HATCHDB_PROFILE_CACHE"
+    // List all runs for this DB (always returned so the UI can populate the selector)
+    const { rows: runRows } = await query<RunRow>(
+      `SELECT "RUN_ID","STARTED_AT","TABLE_COUNT","TOTAL_ROWS"
+       FROM "HATCH"."HATCHDB_SNAPSHOT_RUNS"
        WHERE "DB_NAME" = ?
-       ORDER BY "TABLE_NAME"`,
+       ORDER BY "STARTED_AT" DESC`,
       [db]
     );
+    const runs = runRows.map((r) => ({
+      runId:      r.RUN_ID,
+      startedAt:  String(r.STARTED_AT),
+      tableCount: Number(r.TABLE_COUNT),
+      totalRows:  Number(r.TOTAL_ROWS),
+    }));
 
-    const profiles = rows.map((r) => JSON.parse(r.PROFILE_JSON) as TableProfile);
-    const profiledAt = rows[0]?.PROFILED_AT ? String(rows[0].PROFILED_AT) : null;
+    // Load profiles — from history table if runId supplied, else from cache
+    let profileRows: ProfileCacheRow[] = [];
+    if (runId) {
+      const { rows } = await query<ProfileCacheRow>(
+        `SELECT "TABLE_NAME","PROFILE_JSON","PROFILED_AT"
+         FROM "HATCH"."HATCHDB_PROFILE_HISTORY"
+         WHERE "DB_NAME" = ? AND "RUN_ID" = ?
+         ORDER BY "TABLE_NAME"`,
+        [db, runId]
+      );
+      profileRows = rows;
+    } else {
+      const { rows } = await query<ProfileCacheRow>(
+        `SELECT "TABLE_NAME","PROFILE_JSON","PROFILED_AT"
+         FROM "HATCH"."HATCHDB_PROFILE_CACHE"
+         WHERE "DB_NAME" = ?
+         ORDER BY "TABLE_NAME"`,
+        [db]
+      );
+      profileRows = rows;
+    }
 
-    return NextResponse.json({ db, profiles, profiledAt });
+    const profiles = profileRows.map((r) => JSON.parse(r.PROFILE_JSON) as TableProfile);
+    const profiledAt = profileRows[0]?.PROFILED_AT ? String(profileRows[0].PROFILED_AT) : null;
+
+    return NextResponse.json({ db, runId: runId ?? runs[0]?.runId ?? null, profiles, profiledAt, runs });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
+
