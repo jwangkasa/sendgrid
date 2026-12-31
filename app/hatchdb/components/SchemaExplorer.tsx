@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react';
 import useSWR from 'swr';
 import { RefreshCwIcon, TableIcon, ChevronRightIcon, ChevronDownIcon, DatabaseIcon, ArchiveIcon, HistoryIcon } from 'lucide-react';
+import PreviewModal from './PreviewModal';
 
 interface ColDef { name: string; type: string; nullable: string; key: string }
 interface TableMeta {
@@ -19,11 +20,6 @@ interface SchemaResponse {
   uncategorized: TableMeta[];
   lastSyncedAt:  string | null;
 }
-interface PreviewResponse {
-  columns: string[];
-  rows:    string[][];
-  count:   number;
-}
 interface BackupRun {
   backupId: string;
   backupAt: string | null;
@@ -38,12 +34,12 @@ const fetcher = (url: string, token: string) =>
   fetch(url, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
 
 export default function SchemaExplorer({ idToken }: { idToken: string | null }) {
-  const [selectedTable,   setSelectedTable]   = useState<TableMeta | null>(null);
-  const [openDomains,     setOpenDomains]     = useState<Set<string>>(new Set(['vendors', 'events']));
-  const [syncing,         setSyncing]         = useState(false);
-  const [backingUp,       setBackingUp]       = useState(false);
-  const [syncMsg,         setSyncMsg]         = useState<string | null>(null);
-  const [showPreview,     setShowPreview]     = useState(false);
+  const [selectedTable,     setSelectedTable]     = useState<TableMeta | null>(null);
+  const [openDomains,       setOpenDomains]       = useState<Set<string>>(new Set(['vendors', 'events']));
+  const [syncing,           setSyncing]           = useState(false);
+  const [backingUp,         setBackingUp]         = useState(false);
+  const [syncMsg,           setSyncMsg]           = useState<string | null>(null);
+  const [previewTable,      setPreviewTable]      = useState<TableMeta | null>(null);
   const [showBackupHistory, setShowBackupHistory] = useState(false);
 
   const db = process.env.NEXT_PUBLIC_PMA_DEFAULT_DB ?? 'heapi';
@@ -55,13 +51,6 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
 
   const { data: backups, mutate: refreshBackups } = useSWR<BackupsResponse>(
     idToken && showBackupHistory ? [`/api/hatchdb/backups?db=${db}&limit=20`, idToken] : null,
-    ([url, tok]: [string, string]) => fetcher(url, tok)
-  );
-
-  const { data: preview, isLoading: previewLoading } = useSWR<PreviewResponse>(
-    idToken && selectedTable && showPreview
-      ? [`/api/hatchdb/preview?db=${db}&table=${selectedTable.tableName}&limit=25`, idToken]
-      : null,
     ([url, tok]: [string, string]) => fetcher(url, tok)
   );
 
@@ -200,7 +189,7 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
               {openDomains.has(domain.id) && domain.tables.map((t) => (
                 <button
                   key={t.tableName}
-                  onClick={() => { setSelectedTable(t); setShowPreview(false); }}
+                  onClick={() => { setSelectedTable(t); }}
                   className={`w-full flex items-center gap-2 pl-7 pr-3 py-1 text-xs text-left hover:bg-gray-100 ${
                     selectedTable?.tableName === t.tableName
                       ? 'bg-brand-50 text-brand-700 font-medium'
@@ -273,10 +262,10 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
                 </p>
               </div>
               <button
-                onClick={() => setShowPreview((v) => !v)}
-                className="text-xs px-3 py-1.5 border border-gray-300 rounded bg-white hover:bg-gray-50"
+                onClick={() => setPreviewTable(selectedTable)}
+                className="text-xs px-3 py-1.5 bg-brand-600 text-white rounded-lg hover:bg-brand-700"
               >
-                {showPreview ? 'Hide' : 'Preview'} Data
+                Preview Data
               </button>
             </div>
 
@@ -313,45 +302,6 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
               </table>
             </div>
 
-            {/* Preview table */}
-            {showPreview && (
-              <div>
-                <h3 className="text-sm font-semibold text-gray-700 mb-2">Data Preview (25 rows)</h3>
-                {previewLoading ? (
-                  <div className="text-center text-gray-400 text-xs py-6">Loading preview…</div>
-                ) : preview && preview.columns.length > 0 ? (
-                  <div className="rounded-lg border border-gray-200 overflow-auto bg-white max-h-96">
-                    <table className="text-xs whitespace-nowrap">
-                      <thead className="bg-gray-50 border-b border-gray-200 sticky top-0">
-                        <tr>
-                          {preview.columns.map((c) => (
-                            <th key={c} className="text-left px-3 py-2 font-semibold text-gray-600 border-r border-gray-200 last:border-r-0">{c}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {preview.rows.map((row, ri) => (
-                          <tr key={ri} className="hover:bg-gray-50">
-                            {row.map((cell, ci) => (
-                              <td key={ci} className="px-3 py-1.5 max-w-[200px] truncate border-r border-gray-100 last:border-r-0 text-gray-700">
-                                {cell}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="text-center text-gray-400 text-xs py-4 border border-gray-200 rounded-lg bg-white">
-                    No preview data available.
-                    {(preview as unknown as { error?: string } | undefined)?.error && (
-                      <span className="block text-red-500 mt-1">{(preview as unknown as { error: string }).error}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-gray-400">
@@ -361,6 +311,17 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
           </div>
         )}
       </div>
+
+      {/* ── Preview modal ── */}
+      {previewTable && idToken && (
+        <PreviewModal
+          db={db}
+          table={previewTable.tableName}
+          rowCount={previewTable.rowCount}
+          idToken={idToken}
+          onClose={() => setPreviewTable(null)}
+        />
+      )}
     </div>
   );
 }
