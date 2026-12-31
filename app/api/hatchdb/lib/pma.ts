@@ -237,6 +237,38 @@ export async function fetchTableColumns(
   })).filter((c) => c.name);
 }
 
+// ─── Full table export (paginated) ───────────────────────────────────────────
+
+const PAGE_SIZE = 500;
+
+export async function fetchAllRows(
+  session: PmaSession,
+  token:   string,
+  db:      string,
+  table:   string,
+): Promise<{ columns: string[]; rows: string[][] }> {
+  let allRows: string[][] = [];
+  let columns: string[]   = [];
+  let offset = 0;
+
+  while (true) {
+    const sql  = `SELECT * FROM \`${table}\` LIMIT ${PAGE_SIZE} OFFSET ${offset}`;
+    const html = await runSql(session, token, db, sql);
+    const page = parseHtmlTable(html);
+
+    if (columns.length === 0 && page.columns.length > 0) {
+      columns = page.columns;
+    }
+
+    allRows = allRows.concat(page.rows);
+
+    if (page.rows.length < PAGE_SIZE) break; // last page
+    offset += PAGE_SIZE;
+  }
+
+  return { columns, rows: allRows };
+}
+
 // ─── Row preview ──────────────────────────────────────────────────────────────
 
 export async function fetchTableRows(
