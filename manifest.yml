@@ -11,5 +11,4 @@ applications:
     health-check-http-endpoint: /api/health
     env:
       NODE_ENV: production
-      PORT: 8080
       NEXT_TELEMETRY_DISABLED: 1
