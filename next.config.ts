@@ -7,7 +7,6 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: 'standalone',
   serverExternalPackages: ['hdb', 'firebase-admin'],
   images: {
     remotePatterns: [
