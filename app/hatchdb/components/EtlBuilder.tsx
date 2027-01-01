@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Play, Link2, Key, ChevronDown, ChevronRight, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { Plus, Trash2, Play, Link2, Key, ChevronDown, ChevronRight, Loader2, CheckCircle2, AlertCircle, X, Sparkles } from 'lucide-react';
 import type { EtlPipeline, EtlMapping, FkEdge } from '@/lib/types';
 
 type CrmCol = 'EMAIL' | 'FIRST_NAME' | 'LAST_NAME' | 'COMPANY' | 'PHONE';
@@ -22,13 +22,54 @@ interface Props { idToken: string | null }
 // ─── Empty pipeline factory ───────────────────────────────────────────────────
 
 function emptyDraft(): Omit<EtlPipeline, 'ID' | 'CREATED_AT' | 'UPDATED_AT' | 'LAST_RUN_AT' | 'LAST_ROW_COUNT'> {
-  return {
-    NAME: '',
-    TARGET_TYPE: 'Vendor',
-    ROOT_TABLE: '',
-    JOINS_JSON: [],
-    MAPPING_JSON: [],
+  return { NAME: '', TARGET_TYPE: 'Vendor', ROOT_TABLE: '', JOINS_JSON: [], MAPPING_JSON: [] };
+}
+
+// ─── Group tables by FK cluster for the root-table picker ────────────────────
+
+interface TableGroup { label: string; tables: string[] }
+
+function buildTableGroups(columnsByTable: Record<string, string[]>, edges: FkEdge[]): TableGroup[] {
+  const all = Object.keys(columnsByTable).sort();
+  if (edges.length === 0) return [{ label: 'All tables', tables: all }];
+
+  // Union-find to cluster connected tables
+  const parent: Record<string, string> = {};
+  const find = (x: string): string => {
+    if (!parent[x]) parent[x] = x;
+    if (parent[x] !== x) parent[x] = find(parent[x]!);
+    return parent[x]!;
   };
+  const union = (a: string, b: string) => { parent[find(a)] = find(b); };
+
+  for (const e of edges) {
+    if (columnsByTable[e.fromTable] && columnsByTable[e.toTable]) {
+      union(e.fromTable, e.toTable);
+    }
+  }
+
+  const clusters: Record<string, string[]> = {};
+  for (const t of all) {
+    const root = find(t);
+    if (!clusters[root]) clusters[root] = [];
+    clusters[root].push(t);
+  }
+
+  const groups: TableGroup[] = [];
+  const standalone: string[] = [];
+
+  for (const [, tables] of Object.entries(clusters).sort((a, b) => b[1].length - a[1].length)) {
+    if (tables.length === 1) {
+      standalone.push(tables[0]!);
+    } else {
+      // Label by the shortest table name in the cluster as a proxy for the "root" entity
+      const label = [...tables].sort((a, b) => a.length - b.length)[0]!;
+      groups.push({ label, tables });
+    }
+  }
+  if (standalone.length > 0) groups.push({ label: 'standalone', tables: standalone.sort() });
+
+  return groups;
 }
 
 // ─── Helper: get tables that have a FK relationship to/from a given table ────
@@ -36,16 +77,9 @@ function emptyDraft(): Omit<EtlPipeline, 'ID' | 'CREATED_AT' | 'UPDATED_AT' | 'L
 function getRelatedTables(table: string, edges: FkEdge[]): Array<{ table: string; fkCol: string; pkTable: string; pkCol: string }> {
   const related: Array<{ table: string; fkCol: string; pkTable: string; pkCol: string }> = [];
   for (const e of edges) {
-    if (e.toTable === table) {
-      // e.fromTable has a FK column pointing to `table`
-      related.push({ table: e.fromTable, fkCol: e.fromCol, pkTable: table, pkCol: e.toCol });
-    }
-    if (e.fromTable === table) {
-      // `table` has a FK column pointing to e.toTable
-      related.push({ table: e.toTable, fkCol: e.fromCol, pkTable: e.fromTable, pkCol: e.toCol });
-    }
+    if (e.toTable === table) related.push({ table: e.fromTable, fkCol: e.fromCol, pkTable: table, pkCol: e.toCol });
+    if (e.fromTable === table) related.push({ table: e.toTable, fkCol: e.fromCol, pkTable: e.fromTable, pkCol: e.toCol });
   }
-  // Deduplicate by table name
   const seen = new Set<string>();
   return related.filter((r) => { if (seen.has(r.table)) return false; seen.add(r.table); return true; });
 }
@@ -53,17 +87,10 @@ function getRelatedTables(table: string, edges: FkEdge[]): Array<{ table: string
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function TableCard({
-  tableName,
-  columns,
-  joinInfo,
-  isRoot,
-  onRemove,
+  tableName, columns, joinInfo, isRoot, onRemove,
 }: {
-  tableName: string;
-  columns: string[];
-  joinInfo?: { fkCol: string; pkTable: string; pkCol: string };
-  isRoot: boolean;
-  onRemove?: () => void;
+  tableName: string; columns: string[]; joinInfo?: { fkCol: string; pkTable: string; pkCol: string };
+  isRoot: boolean; onRemove?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -75,9 +102,7 @@ function TableCard({
           {isRoot && <span className="ml-1 text-xs bg-brand-500 text-white px-1.5 py-0.5 rounded">root</span>}
         </button>
         {!isRoot && onRemove && (
-          <button onClick={onRemove} className="text-gray-400 hover:text-red-500 transition-colors">
-            <X size={14} />
-          </button>
+          <button onClick={onRemove} className="text-gray-400 hover:text-red-500 transition-colors"><X size={14} /></button>
         )}
       </div>
       {joinInfo && (
@@ -105,15 +130,10 @@ function TableCard({
 }
 
 function MappingRow({
-  mapping,
-  allColumns,
-  onChange,
-  onRemove,
+  mapping, allColumns, onChange, onRemove,
 }: {
-  mapping: EtlMapping;
-  allColumns: string[];
-  onChange: (m: EtlMapping) => void;
-  onRemove: () => void;
+  mapping: EtlMapping; allColumns: string[];
+  onChange: (m: EtlMapping) => void; onRemove: () => void;
 }) {
   return (
     <div className="flex items-center gap-2 py-1.5 border-b border-gray-100 last:border-0">
@@ -133,9 +153,7 @@ function MappingRow({
       >
         {CRM_COLS.map((c) => <option key={c} value={c}>{CRM_COL_LABELS[c]}</option>)}
       </select>
-      <button onClick={onRemove} className="text-gray-300 hover:text-red-500 transition-colors">
-        <X size={13} />
-      </button>
+      <button onClick={onRemove} className="text-gray-300 hover:text-red-500 transition-colors"><X size={13} /></button>
     </div>
   );
 }
@@ -143,18 +161,20 @@ function MappingRow({
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function EtlBuilder({ idToken }: Props) {
-  const [pipelines,   setPipelines]   = useState<EtlPipeline[]>([]);
-  const [relations,   setRelations]   = useState<RelationsData | null>(null);
-  const [relLoading,  setRelLoading]  = useState(false);
-  const [relError,    setRelError]    = useState<string | null>(null);
-  const [selected,    setSelected]    = useState<EtlPipeline | null>(null);
-  const [draft,       setDraft]       = useState(emptyDraft());
-  const [isNew,       setIsNew]       = useState(false);
-  const [saving,      setSaving]      = useState(false);
-  const [running,     setRunning]     = useState(false);
-  const [runResult,   setRunResult]   = useState<RunResult | null>(null);
-  const [runError,    setRunError]    = useState<string | null>(null);
+  const [pipelines,      setPipelines]      = useState<EtlPipeline[]>([]);
+  const [relations,      setRelations]      = useState<RelationsData | null>(null);
+  const [relLoading,     setRelLoading]     = useState(false);
+  const [relError,       setRelError]       = useState<string | null>(null);
+  const [selected,       setSelected]       = useState<EtlPipeline | null>(null);
+  const [draft,          setDraft]          = useState(emptyDraft());
+  const [isNew,          setIsNew]          = useState(false);
+  const [saving,         setSaving]         = useState(false);
+  const [running,        setRunning]        = useState(false);
+  const [runResult,      setRunResult]      = useState<RunResult | null>(null);
+  const [runError,       setRunError]       = useState<string | null>(null);
   const [showJoinPicker, setShowJoinPicker] = useState(false);
+  const [aiLoading,      setAiLoading]      = useState(false);
+  const [aiError,        setAiError]        = useState<string | null>(null);
   const authHeader: Record<string, string> = idToken ? { Authorization: `Bearer ${idToken}` } : {};
 
   const fetchPipelines = useCallback(async () => {
@@ -190,25 +210,22 @@ export default function EtlBuilder({ idToken }: Props) {
     const tableNames = [draft.ROOT_TABLE, ...draft.JOINS_JSON.map((j) => j.table)];
     const cols: string[] = [];
     for (const t of tableNames) {
-      for (const c of (relations.columnsByTable[t] ?? [])) {
-        cols.push(`${t}.${c}`);
-      }
+      for (const c of (relations.columnsByTable[t] ?? [])) cols.push(`${t}.${c}`);
     }
     return cols;
   })();
 
+  const tableGroups: TableGroup[] = relations
+    ? buildTableGroups(relations.columnsByTable, relations.edges)
+    : [];
+
   function selectPipeline(p: EtlPipeline) {
     setSelected(p);
     setIsNew(false);
-    setDraft({
-      NAME: p.NAME,
-      TARGET_TYPE: p.TARGET_TYPE,
-      ROOT_TABLE: p.ROOT_TABLE,
-      JOINS_JSON: p.JOINS_JSON,
-      MAPPING_JSON: p.MAPPING_JSON,
-    });
+    setDraft({ NAME: p.NAME, TARGET_TYPE: p.TARGET_TYPE, ROOT_TABLE: p.ROOT_TABLE, JOINS_JSON: p.JOINS_JSON, MAPPING_JSON: p.MAPPING_JSON });
     setRunResult(null);
     setRunError(null);
+    setAiError(null);
   }
 
   function newPipeline() {
@@ -217,6 +234,7 @@ export default function EtlBuilder({ idToken }: Props) {
     setDraft(emptyDraft());
     setRunResult(null);
     setRunError(null);
+    setAiError(null);
   }
 
   async function savePipeline() {
@@ -250,10 +268,7 @@ export default function EtlBuilder({ idToken }: Props) {
     setRunResult(null);
     setRunError(null);
     try {
-      const res = await fetch(`/api/crm/etl/${selected.ID}/run`, {
-        method: 'POST',
-        headers: authHeader,
-      });
+      const res = await fetch(`/api/crm/etl/${selected.ID}/run`, { method: 'POST', headers: authHeader });
       const data = await res.json() as RunResult & { message?: string };
       if (!res.ok) throw new Error(data.message ?? 'Unknown error');
       setRunResult(data);
@@ -265,12 +280,34 @@ export default function EtlBuilder({ idToken }: Props) {
     }
   }
 
+  async function autoMapWithAi() {
+    if (!draft.ROOT_TABLE || !relations) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const tableNames = [draft.ROOT_TABLE, ...draft.JOINS_JSON.map((j) => j.table)];
+      const tables = tableNames.map((t) => ({
+        tableName: t,
+        columns:   relations.columnsByTable[t] ?? [],
+      }));
+      const res = await fetch('/api/hatchdb/etl-ai', {
+        method:  'POST',
+        headers: { ...authHeader, 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ targetType: draft.TARGET_TYPE, tables }),
+      });
+      const data = await res.json() as { mappings?: EtlMapping[]; message?: string };
+      if (!res.ok || !data.mappings) throw new Error(data.message ?? 'AI mapping failed');
+      setDraft((d) => ({ ...d, MAPPING_JSON: data.mappings! }));
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   function addJoin(relatedTable: string, fkCol: string, pkTable: string, pkCol: string) {
     const alias = `j${draft.JOINS_JSON.length}`;
-    setDraft((d) => ({
-      ...d,
-      JOINS_JSON: [...d.JOINS_JSON, { table: relatedTable, alias, fkCol, pkTable, pkCol }],
-    }));
+    setDraft((d) => ({ ...d, JOINS_JSON: [...d.JOINS_JSON, { table: relatedTable, alias, fkCol, pkTable, pkCol }] }));
     setShowJoinPicker(false);
   }
 
@@ -279,10 +316,7 @@ export default function EtlBuilder({ idToken }: Props) {
   }
 
   function addMapping() {
-    setDraft((d) => ({
-      ...d,
-      MAPPING_JSON: [...d.MAPPING_JSON, { srcExpr: '', crmCol: 'EMAIL' }],
-    }));
+    setDraft((d) => ({ ...d, MAPPING_JSON: [...d.MAPPING_JSON, { srcExpr: '', crmCol: 'EMAIL' }] }));
   }
 
   function updateMapping(idx: number, m: EtlMapping) {
@@ -294,9 +328,7 @@ export default function EtlBuilder({ idToken }: Props) {
   }
 
   const relatedAvailable = draft.ROOT_TABLE && relations
-    ? getRelatedTables(draft.ROOT_TABLE, relations.edges).filter(
-        (r) => !draft.JOINS_JSON.find((j) => j.table === r.table)
-      )
+    ? getRelatedTables(draft.ROOT_TABLE, relations.edges).filter((r) => !draft.JOINS_JSON.find((j) => j.table === r.table))
     : [];
 
   const hasUnsaved = isNew || (selected && (
@@ -307,16 +339,15 @@ export default function EtlBuilder({ idToken }: Props) {
     JSON.stringify(draft.MAPPING_JSON) !== JSON.stringify(selected.MAPPING_JSON)
   ));
 
+  const canAutoMap = !!draft.ROOT_TABLE && !aiLoading;
+
   return (
     <div className="flex h-full overflow-hidden">
       {/* ── Left: Saved Pipelines ─────────────────────────────────── */}
       <div className="w-56 shrink-0 border-r border-gray-200 flex flex-col bg-gray-50">
         <div className="p-3 border-b border-gray-200 flex items-center justify-between">
           <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Pipelines</span>
-          <button
-            onClick={newPipeline}
-            className="flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 font-medium"
-          >
+          <button onClick={newPipeline} className="flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 font-medium">
             <Plus size={13} /> New
           </button>
         </div>
@@ -334,17 +365,13 @@ export default function EtlBuilder({ idToken }: Props) {
               key={p.ID}
               onClick={() => selectPipeline(p)}
               className={`mx-2 my-0.5 px-3 py-2 rounded-md cursor-pointer flex items-start justify-between group transition-colors ${
-                selected?.ID === p.ID && !isNew
-                  ? 'bg-brand-100 border border-brand-300'
-                  : 'hover:bg-gray-100'
+                selected?.ID === p.ID && !isNew ? 'bg-brand-100 border border-brand-300' : 'hover:bg-gray-100'
               }`}
             >
               <div className="min-w-0">
                 <p className="text-sm font-medium text-gray-800 truncate">{p.NAME}</p>
                 <p className="text-xs text-gray-500 truncate">{p.TARGET_TYPE}</p>
-                {p.LAST_RUN_AT && (
-                  <p className="text-xs text-gray-400">{p.LAST_ROW_COUNT} rows</p>
-                )}
+                {p.LAST_RUN_AT && <p className="text-xs text-gray-400">{p.LAST_ROW_COUNT} rows</p>}
               </div>
               <button
                 onClick={(e) => { e.stopPropagation(); deletePipeline(p); }}
@@ -381,19 +408,16 @@ export default function EtlBuilder({ idToken }: Props) {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {/* FK loading state */}
             {relLoading && (
               <div className="flex items-center gap-2 text-sm text-gray-500">
                 <Loader2 size={14} className="animate-spin" /> Loading FK relationships…
               </div>
             )}
             {relError && (
-              <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
-                {relError}
-              </div>
+              <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">{relError}</div>
             )}
 
-            {/* Root table picker */}
+            {/* Root table picker — grouped by FK cluster */}
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Root Table</label>
               <select
@@ -402,20 +426,22 @@ export default function EtlBuilder({ idToken }: Props) {
                 className="w-full border border-gray-200 rounded-md px-3 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400"
               >
                 <option value="">— choose root table —</option>
-                {Object.keys(relations?.columnsByTable ?? {}).sort().map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
+                {tableGroups.length > 0
+                  ? tableGroups.map((g) => (
+                    <optgroup key={g.label} label={g.label === 'standalone' ? 'Standalone tables' : `${g.label} group (${g.tables.length})`}>
+                      {g.tables.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </optgroup>
+                  ))
+                  : Object.keys(relations?.columnsByTable ?? {}).sort().map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
               </select>
             </div>
 
             {/* Table cards */}
             {draft.ROOT_TABLE && (
               <div className="space-y-2">
-                <TableCard
-                  tableName={draft.ROOT_TABLE}
-                  columns={relations?.columnsByTable[draft.ROOT_TABLE] ?? []}
-                  isRoot
-                />
+                <TableCard tableName={draft.ROOT_TABLE} columns={relations?.columnsByTable[draft.ROOT_TABLE] ?? []} isRoot />
                 {draft.JOINS_JSON.map((j, i) => (
                   <div key={j.table} className="pl-6 relative">
                     <div className="absolute left-3 top-0 bottom-0 w-px bg-gray-200" />
@@ -430,7 +456,7 @@ export default function EtlBuilder({ idToken }: Props) {
                   </div>
                 ))}
 
-                {/* Add related table button */}
+                {/* Add related table */}
                 <div className="pl-6">
                   {showJoinPicker ? (
                     <div className="border border-gray-200 rounded-lg bg-white shadow-sm">
@@ -476,13 +502,31 @@ export default function EtlBuilder({ idToken }: Props) {
       {(isNew || selected) && (
         <div className="w-80 shrink-0 flex flex-col bg-white">
           <div className="p-4 border-b border-gray-200">
-            <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Column Mapping</h3>
+            <div className="flex items-center justify-between mb-0.5">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Column Mapping</h3>
+              <button
+                onClick={autoMapWithAi}
+                disabled={!canAutoMap}
+                title="Let AI suggest column mappings from your selected tables"
+                className="flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 disabled:opacity-40 transition-colors"
+              >
+                {aiLoading
+                  ? <><Loader2 size={11} className="animate-spin" /> Mapping…</>
+                  : <><Sparkles size={11} /> Auto-map</>}
+              </button>
+            </div>
             <p className="text-xs text-gray-400">Map MySQL columns → CRM fields</p>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4">
+            {aiError && (
+              <div className="mb-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{aiError}</div>
+            )}
+
             {draft.MAPPING_JSON.length === 0 && (
-              <p className="text-xs text-gray-400 italic mb-3">No mappings yet. Add one below.</p>
+              <p className="text-xs text-gray-400 italic mb-3">
+                {draft.ROOT_TABLE ? 'No mappings yet — try ✨ Auto-map or add one below.' : 'No mappings yet. Add one below.'}
+              </p>
             )}
             {draft.MAPPING_JSON.map((m, i) => (
               <MappingRow
@@ -507,7 +551,6 @@ export default function EtlBuilder({ idToken }: Props) {
           </div>
 
           <div className="p-4 border-t border-gray-200 space-y-3">
-            {/* Run result / error */}
             {runResult && (
               <div className="flex items-start gap-2 text-sm bg-green-50 border border-green-200 rounded-lg p-3">
                 <CheckCircle2 size={16} className="text-green-500 shrink-0 mt-0.5" />
@@ -524,7 +567,6 @@ export default function EtlBuilder({ idToken }: Props) {
               </div>
             )}
 
-            {/* Save button */}
             {hasUnsaved && (
               <button
                 onClick={savePipeline}
@@ -535,7 +577,6 @@ export default function EtlBuilder({ idToken }: Props) {
               </button>
             )}
 
-            {/* Run button */}
             {selected && !isNew && (
               <button
                 onClick={runPipeline}
@@ -547,9 +588,7 @@ export default function EtlBuilder({ idToken }: Props) {
                   : <><Play size={15} /> Run Sync to CRM</>}
               </button>
             )}
-            {isNew && (
-              <p className="text-xs text-gray-400 text-center">Save pipeline first to run sync</p>
-            )}
+            {isNew && <p className="text-xs text-gray-400 text-center">Save pipeline first to run sync</p>}
           </div>
         </div>
       )}
