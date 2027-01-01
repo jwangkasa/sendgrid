@@ -29,9 +29,55 @@ interface BackupsResponse {
   db:   string;
   runs: BackupRun[];
 }
+interface SyncProgress {
+  phase: string;
+  table: string;
+  done:  number;
+  total: number;
+  rowsBackedUp?: number;
+}
 
 const fetcher = (url: string, token: string) =>
   fetch(url, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
+
+async function readSseStream(
+  res: Response,
+  onProgress: (p: SyncProgress) => void,
+): Promise<{ done: Record<string, unknown>; error?: string }> {
+  const reader  = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() ?? '';
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      try {
+        const evt = JSON.parse(line.slice(6)) as Record<string, unknown>;
+        if (evt.type === 'progress') {
+          onProgress({
+            phase:        String(evt.phase ?? ''),
+            table:        String(evt.table ?? ''),
+            done:         Number(evt.done  ?? 0),
+            total:        Number(evt.total ?? 0),
+            rowsBackedUp: evt.rowsBackedUp !== undefined ? Number(evt.rowsBackedUp) : undefined,
+          });
+        } else if (evt.type === 'done') {
+          return { done: evt };
+        } else if (evt.type === 'error') {
+          return { done: {}, error: String(evt.message ?? 'Unknown error') };
+        }
+      } catch {
+        // malformed line — skip
+      }
+    }
+  }
+  return { done: {}, error: 'Stream ended without a done event' };
+}
 
 export default function SchemaExplorer({ idToken }: { idToken: string | null }) {
   const [selectedTable,     setSelectedTable]     = useState<TableMeta | null>(null);
@@ -39,6 +85,7 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
   const [syncing,           setSyncing]           = useState(false);
   const [backingUp,         setBackingUp]         = useState(false);
   const [syncMsg,           setSyncMsg]           = useState<string | null>(null);
+  const [progress,          setProgress]          = useState<SyncProgress | null>(null);
   const [previewTable,      setPreviewTable]      = useState<TableMeta | null>(null);
   const [showBackupHistory, setShowBackupHistory] = useState(false);
 
@@ -58,43 +105,41 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
     if (!idToken) return;
     setSyncing(true);
     setSyncMsg(null);
+    setProgress(null);
     try {
       const res = await fetch('/api/hatchdb/sync', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body:    JSON.stringify({ db }),
       });
-      const data = await res.json() as { tableCount?: number; error?: string };
-      if (data.error) throw new Error(data.error);
-      setSyncMsg(`Synced ${data.tableCount ?? 0} tables`);
+      const { done, error } = await readSseStream(res, setProgress);
+      if (error) throw new Error(error);
+      setSyncMsg(`Synced ${Number(done.tableCount ?? 0)} tables`);
       await refreshSchema();
     } catch (err) {
       setSyncMsg((err as Error).message);
     } finally {
       setSyncing(false);
+      setProgress(null);
     }
   }, [idToken, db, refreshSchema]);
 
   const handleBackupData = useCallback(async () => {
     if (!idToken) return;
     setBackingUp(true);
-    setSyncMsg('Backing up all table data…');
+    setSyncMsg(null);
+    setProgress(null);
     try {
       const res = await fetch('/api/hatchdb/sync', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body:    JSON.stringify({ db, backup: true }),
       });
-      const data = await res.json() as {
-        tableCount?: number;
-        rowsBackedUp?: number;
-        backupId?: string;
-        error?: string;
-      };
-      if (data.error) throw new Error(data.error);
-      const id = data.backupId ? data.backupId.slice(0, 8) + '…' : '';
+      const { done, error } = await readSseStream(res, setProgress);
+      if (error) throw new Error(error);
+      const id = done.backupId ? String(done.backupId).slice(0, 8) + '…' : '';
       setSyncMsg(
-        `Backed up ${data.tableCount ?? 0} tables · ${(data.rowsBackedUp ?? 0).toLocaleString()} rows · ID: ${id}`
+        `Backed up ${Number(done.tableCount ?? 0)} tables · ${Number(done.rowsBackedUp ?? 0).toLocaleString()} rows · ID: ${id}`
       );
       await refreshSchema();
       await refreshBackups();
@@ -102,6 +147,7 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
       setSyncMsg((err as Error).message);
     } finally {
       setBackingUp(false);
+      setProgress(null);
     }
   }, [idToken, db, refreshSchema, refreshBackups]);
 
@@ -120,6 +166,7 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
     : [];
 
   const isBusy = syncing || backingUp;
+  const pct    = progress ? Math.round((progress.done / Math.max(progress.total, 1)) * 100) : 0;
 
   return (
     <div className="flex gap-0 h-full min-h-[600px]">
@@ -153,13 +200,32 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
           </div>
         </div>
 
-        {syncMsg && (
+        {/* Progress bar */}
+        {progress && (
+          <div className="px-4 py-2 bg-blue-50 border-b border-blue-100">
+            <div className="flex items-center justify-between text-xs text-blue-700 mb-1">
+              <span className="font-mono truncate max-w-[140px]" title={progress.table}>{progress.table}</span>
+              <span className="shrink-0 ml-2 tabular-nums">
+                {progress.done}/{progress.total}
+                {progress.rowsBackedUp !== undefined && (
+                  <span className="text-blue-500 ml-1">· {progress.rowsBackedUp.toLocaleString()} rows</span>
+                )}
+              </span>
+            </div>
+            <div className="h-1.5 bg-blue-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-500 rounded-full transition-all duration-200"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {!progress && syncMsg && (
           <div className={`text-xs px-4 py-1.5 leading-relaxed ${
             syncMsg.startsWith('Backed up') || syncMsg.startsWith('Synced')
               ? 'bg-green-50 text-green-700'
-              : syncMsg.startsWith('Backing')
-                ? 'bg-blue-50 text-blue-700'
-                : 'bg-red-50 text-red-700'
+              : 'bg-red-50 text-red-700'
           }`}>
             {syncMsg}
           </div>
@@ -325,4 +391,3 @@ export default function SchemaExplorer({ idToken }: { idToken: string | null }) 
     </div>
   );
 }
-
