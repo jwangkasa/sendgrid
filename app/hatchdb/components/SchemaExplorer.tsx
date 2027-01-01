@@ -48,11 +48,8 @@ async function readSseStream(
   const decoder = new TextDecoder();
   let buf = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split('\n');
+  const parseLines = (chunk: string): { done: Record<string, unknown> } | { error: string } | null => {
+    const lines = chunk.split('\n');
     buf = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.startsWith('data: ')) continue;
@@ -69,12 +66,24 @@ async function readSseStream(
         } else if (evt.type === 'done') {
           return { done: evt };
         } else if (evt.type === 'error') {
-          return { done: {}, error: String(evt.message ?? 'Unknown error') };
+          return { error: String(evt.message ?? 'Unknown error') };
         }
       } catch {
         // malformed line — skip
       }
     }
+    return null;
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    // Flush remaining buffer on stream close before checking for done event
+    const flushed = done ? parseLines(buf + '\n') : parseLines(decoder.decode(value, { stream: true }));
+    if (flushed) {
+      if ('error' in flushed) return { done: {}, error: flushed.error };
+      return flushed;
+    }
+    if (done) break;
   }
   return { done: {}, error: 'Stream ended without a done event' };
 }
