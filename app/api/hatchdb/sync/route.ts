@@ -52,13 +52,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     await execute(`DELETE FROM "HATCH"."HATCHDB_SCHEMA_CACHE" WHERE "DB_NAME" = ?`, [db]);
 
-    for (const [tableName, cols] of Object.entries(columnMap)) {
-      const domain = getTableDomain(tableName);
+    const schemaEntries = Object.entries(columnMap);
+    const SCHEMA_BATCH = 20;
+    for (let i = 0; i < schemaEntries.length; i += SCHEMA_BATCH) {
+      const slice = schemaEntries.slice(i, i + SCHEMA_BATCH);
+      const values = slice.map(() => '(?,?,?,?,?,?,?)').join(',');
+      const params: unknown[] = [];
+      slice.forEach(([tableName, cols]) => {
+        params.push(randomUUID(), db, tableName, JSON.stringify(cols), null, getTableDomain(tableName), now);
+      });
       await execute(
-        `INSERT INTO "HATCH"."HATCHDB_SCHEMA_CACHE"
-           ("ID","DB_NAME","TABLE_NAME","COLUMNS_JSON","ROW_COUNT","DOMAIN","SYNCED_AT")
-         VALUES (?,?,?,?,?,?,?)`,
-        [randomUUID(), db, tableName, JSON.stringify(cols), null, domain, now]
+        `INSERT INTO "HATCH"."HATCHDB_SCHEMA_CACHE" ("ID","DB_NAME","TABLE_NAME","COLUMNS_JSON","ROW_COUNT","DOMAIN","SYNCED_AT") VALUES ${values}`,
+        params
       );
     }
 
@@ -95,32 +100,46 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         [db, tableName]
       );
 
-      // Insert current snapshot + backup history rows
-      for (const row of pageRows) {
+      // Build row objects once
+      const rowObjects = pageRows.map((row) => {
         const rowObj: Record<string, string> = {};
         pageColumns.forEach((col, i) => { rowObj[col] = row[i] ?? ''; });
-
-        // Build PK JSON for quick lookup
         const pkObj: Record<string, string> = {};
         pkCols.forEach((pk) => { pkObj[pk] = rowObj[pk] ?? ''; });
-        const rowPk = pkCols.length > 0 ? JSON.stringify(pkObj) : null;
-        const rowData = JSON.stringify(rowObj);
+        return {
+          rowPk:   pkCols.length > 0 ? JSON.stringify(pkObj) : null,
+          rowData: JSON.stringify(rowObj),
+        };
+      });
 
+      // Batch insert — 50 rows per statement to stay under HANA param limits
+      const BATCH = 50;
+      for (let b = 0; b < rowObjects.length; b += BATCH) {
+        const slice = rowObjects.slice(b, b + BATCH);
+
+        // HATCHDB_DATA (current snapshot)
+        const dataValues = slice.map(() => '(?,?,?,?,?,?)').join(',');
+        const dataParams: unknown[] = [];
+        slice.forEach(({ rowPk, rowData }) => {
+          dataParams.push(randomUUID(), db, tableName, rowPk, rowData, now);
+        });
         await execute(
-          `INSERT INTO "HATCH"."HATCHDB_DATA"
-             ("ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","SYNCED_AT")
-           VALUES (?,?,?,?,?,?)`,
-          [randomUUID(), db, tableName, rowPk, rowData, now]
+          `INSERT INTO "HATCH"."HATCHDB_DATA" ("ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","SYNCED_AT") VALUES ${dataValues}`,
+          dataParams
         );
 
+        // HATCHDB_DATA_BACKUP (immutable history)
+        const backupValues = slice.map(() => '(?,?,?,?,?,?,?)').join(',');
+        const backupParams: unknown[] = [];
+        slice.forEach(({ rowPk, rowData }) => {
+          backupParams.push(randomUUID(), backupId, db, tableName, rowPk, rowData, now);
+        });
         await execute(
-          `INSERT INTO "HATCH"."HATCHDB_DATA_BACKUP"
-             ("ID","BACKUP_ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","BACKUP_AT")
-           VALUES (?,?,?,?,?,?,?)`,
-          [randomUUID(), backupId, db, tableName, rowPk, rowData, now]
+          `INSERT INTO "HATCH"."HATCHDB_DATA_BACKUP" ("ID","BACKUP_ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","BACKUP_AT") VALUES ${backupValues}`,
+          backupParams
         );
 
-        rowsBackedUp++;
+        rowsBackedUp += slice.length;
       }
     }
 
