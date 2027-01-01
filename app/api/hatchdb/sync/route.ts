@@ -56,13 +56,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const SCHEMA_BATCH = 20;
     for (let i = 0; i < schemaEntries.length; i += SCHEMA_BATCH) {
       const slice = schemaEntries.slice(i, i + SCHEMA_BATCH);
-      const values = slice.map(() => '(?,?,?,?,?,?,?)').join(',');
+      const unionRows = slice.map(() => 'SELECT ?,?,?,?,?,?,? FROM DUMMY').join(' UNION ALL ');
       const params: unknown[] = [];
       slice.forEach(([tableName, cols]) => {
         params.push(randomUUID(), db, tableName, JSON.stringify(cols), null, getTableDomain(tableName), now);
       });
       await execute(
-        `INSERT INTO "HATCH"."HATCHDB_SCHEMA_CACHE" ("ID","DB_NAME","TABLE_NAME","COLUMNS_JSON","ROW_COUNT","DOMAIN","SYNCED_AT") VALUES ${values}`,
+        `INSERT INTO "HATCH"."HATCHDB_SCHEMA_CACHE" ("ID","DB_NAME","TABLE_NAME","COLUMNS_JSON","ROW_COUNT","DOMAIN","SYNCED_AT") ${unionRows}`,
         params
       );
     }
@@ -118,24 +118,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         const slice = rowObjects.slice(b, b + BATCH);
 
         // HATCHDB_DATA (current snapshot)
-        const dataValues = slice.map(() => '(?,?,?,?,?,?)').join(',');
+        const dataUnionRows = slice.map(() => 'SELECT ?,?,?,?,?,? FROM DUMMY').join(' UNION ALL ');
         const dataParams: unknown[] = [];
         slice.forEach(({ rowPk, rowData }) => {
           dataParams.push(randomUUID(), db, tableName, rowPk, rowData, now);
         });
         await execute(
-          `INSERT INTO "HATCH"."HATCHDB_DATA" ("ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","SYNCED_AT") VALUES ${dataValues}`,
+          `INSERT INTO "HATCH"."HATCHDB_DATA" ("ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","SYNCED_AT") ${dataUnionRows}`,
           dataParams
         );
 
         // HATCHDB_DATA_BACKUP (immutable history)
-        const backupValues = slice.map(() => '(?,?,?,?,?,?,?)').join(',');
+        const backupUnionRows = slice.map(() => 'SELECT ?,?,?,?,?,?,? FROM DUMMY').join(' UNION ALL ');
         const backupParams: unknown[] = [];
         slice.forEach(({ rowPk, rowData }) => {
           backupParams.push(randomUUID(), backupId, db, tableName, rowPk, rowData, now);
         });
         await execute(
-          `INSERT INTO "HATCH"."HATCHDB_DATA_BACKUP" ("ID","BACKUP_ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","BACKUP_AT") VALUES ${backupValues}`,
+          `INSERT INTO "HATCH"."HATCHDB_DATA_BACKUP" ("ID","BACKUP_ID","DB_NAME","TABLE_NAME","ROW_PK","ROW_DATA","BACKUP_AT") ${backupUnionRows}`,
           backupParams
         );
 
