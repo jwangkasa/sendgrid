@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   ReactFlow, Background, Controls, MiniMap,
   addEdge, useNodesState, useEdgesState,
@@ -147,7 +147,7 @@ export default function QueryCanvas({ idToken }: Props) {
   }, [relations, relLoading, idToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trigger load on first render
-  useState(() => { loadRelations(); });
+  useEffect(() => { loadRelations(); }, [loadRelations]);
 
   const onConnect = useCallback((connection: Connection) => {
     const marker: EdgeMarkerType = { type: 'arrowclosed' };
