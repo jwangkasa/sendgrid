@@ -8,8 +8,9 @@ import { AppNav } from '@/app/components/AppNav';
 import SchemaExplorer from './components/SchemaExplorer';
 import SnapshotDashboard from './components/SnapshotDashboard';
 import EtlBuilder from './components/EtlBuilder';
+import QueryCanvas from './components/QueryCanvas';
 
-type Tab = 'schema' | 'snapshot' | 'etl';
+type Tab = 'schema' | 'snapshot' | 'etl' | 'canvas';
 
 export default function HatchDbPage() {
   const router                     = useRouter();
@@ -55,7 +56,7 @@ export default function HatchDbPage() {
           </div>
           {/* Tab switcher */}
           <div className="flex gap-1 bg-gray-200 p-1 rounded-lg text-sm">
-            {(['schema', 'snapshot', 'etl'] as Tab[]).map((tab) => (
+            {(['schema', 'snapshot', 'etl', 'canvas'] as Tab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -65,7 +66,7 @@ export default function HatchDbPage() {
                     : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {tab === 'schema' ? 'Schema Explorer' : tab === 'snapshot' ? 'Data Snapshot' : 'ETL Builder'}
+                {tab === 'schema' ? 'Schema Explorer' : tab === 'snapshot' ? 'Data Snapshot' : tab === 'etl' ? 'ETL Builder' : 'Query Canvas'}
               </button>
             ))}
           </div>
@@ -75,7 +76,9 @@ export default function HatchDbPage() {
             ? <SchemaExplorer idToken={idToken} />
             : activeTab === 'snapshot'
             ? <SnapshotDashboard idToken={idToken} />
-            : <EtlBuilder idToken={idToken} />}
+            : activeTab === 'etl'
+            ? <EtlBuilder idToken={idToken} />
+            : <QueryCanvas idToken={idToken} />}
         </div>
       </div>
     </div>
