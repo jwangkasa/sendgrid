@@ -4,6 +4,27 @@ import { createPmaSession, runSql } from '@/app/api/hatchdb/lib/pma';
 import { query } from '@/lib/db';
 import type { FkEdge } from '@/lib/types';
 
+// Logical relationships that exist in the app layer but have no declared FK constraint in MySQL.
+const IMPLICIT_EDGES: FkEdge[] = [
+  { fromTable: 'vendor_listings',               fromCol: 'user_id',              toTable: 'vendors',           toCol: 'id' },
+  { fromTable: 'vendor_listings',               fromCol: 'primary_category_id',  toTable: 'vendor_categories', toCol: 'id' },
+  { fromTable: 'vendor_listing_offers',         fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'vendor_listing_features',       fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'vendor_listing_media',          fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'vendor_listing_amenities',      fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'vendor_listing_service_areas',  fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'vendor_listing_usps',           fromCol: 'listing_id',           toTable: 'vendor_listings',   toCol: 'id' },
+  { fromTable: 'rfq_vendors',                   fromCol: 'rfq_id',               toTable: 'rfqs',              toCol: 'id' },
+  { fromTable: 'rfq_vendors',                   fromCol: 'vendor_id',            toTable: 'vendors',           toCol: 'id' },
+  { fromTable: 'rfqs',                          fromCol: 'event_id',             toTable: 'events',            toCol: 'id' },
+  { fromTable: 'rfqs',                          fromCol: 'user_id',              toTable: 'users',             toCol: 'id' },
+  { fromTable: 'events',                        fromCol: 'user_id',              toTable: 'users',             toCol: 'id' },
+  { fromTable: 'orders',                        fromCol: 'user_id',              toTable: 'users',             toCol: 'id' },
+  { fromTable: 'eo_vendor_reviews',             fromCol: 'vendor_id',            toTable: 'vendors',           toCol: 'id' },
+  { fromTable: 'user_vendor',                   fromCol: 'user_id',              toTable: 'users',             toCol: 'id' },
+  { fromTable: 'user_vendor',                   fromCol: 'vendor_id',            toTable: 'vendors',           toCol: 'id' },
+];
+
 interface SchemaRow { TABLE_NAME: string; COLUMNS_JSON: string }
 
 function parseHtmlTableSimple(html: string): string[][] {
@@ -61,7 +82,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const html = await runSql(session, token, 'information_schema', fkSql);
 
     const fkRows = parseHtmlTableSimple(html);
-    const edges: FkEdge[] = fkRows
+    const declaredEdges: FkEdge[] = fkRows
       .filter((r) => r[0] && r[1] && r[2] && r[3])
       .map((r) => ({
         fromTable: r[0]!,
@@ -69,6 +90,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         toTable:   r[2]!,
         toCol:     r[3]!,
       }));
+
+    // Merge implicit edges, skipping any already covered by a declared FK
+    const declaredKeys = new Set(declaredEdges.map((e) => `${e.fromTable}.${e.fromCol}`));
+    const extraEdges = IMPLICIT_EDGES.filter((e) => !declaredKeys.has(`${e.fromTable}.${e.fromCol}`));
+    const edges = [...declaredEdges, ...extraEdges];
 
     return NextResponse.json({ edges, columnsByTable });
   } catch (err) {
