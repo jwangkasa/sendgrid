@@ -327,9 +327,21 @@ export default function EtlBuilder({ idToken }: Props) {
     setDraft((d) => ({ ...d, MAPPING_JSON: d.MAPPING_JSON.filter((_, i) => i !== idx) }));
   }
 
-  const relatedAvailable = draft.ROOT_TABLE && relations
-    ? getRelatedTables(draft.ROOT_TABLE, relations.edges).filter((r) => !draft.JOINS_JSON.find((j) => j.table === r.table))
-    : [];
+  const relatedAvailable = (() => {
+    if (!draft.ROOT_TABLE || !relations) return [];
+    const inJoin = new Set([draft.ROOT_TABLE, ...draft.JOINS_JSON.map((j) => j.table)]);
+    const seen = new Set<string>();
+    const candidates: Array<{ table: string; fkCol: string; pkTable: string; pkCol: string }> = [];
+    for (const anchorTable of inJoin) {
+      for (const r of getRelatedTables(anchorTable, relations.edges)) {
+        if (!inJoin.has(r.table) && !seen.has(r.table)) {
+          seen.add(r.table);
+          candidates.push(r);
+        }
+      }
+    }
+    return candidates;
+  })();
 
   const hasUnsaved = isNew || (selected && (
     draft.NAME !== selected.NAME ||
